@@ -555,3 +555,15 @@ test("CT-V1 abas de categoria em ordem fixa (Brincos, Colares, Anéis, Pulseiras
   await page.locator('#dnav [data-cat="Brincos"]').evaluate((b) => (b as HTMLElement).click());
   await expect(page.locator("#grid .card")).toHaveCount(2);
 });
+
+test("CT-V2 'Peças Masculinas' junta as masculinas de todos os tipos", async ({ page }) => {
+  const it = [{ id: "m1", nome: "Pulseira Masculina P30", cat: "Pulseiras", masc: true }, { id: "m2", nome: "Colar Masculino C66", cat: "Colares", masc: true },
+    { id: "m3", nome: "Relógio X", cat: "Peças Masculinas" }, { id: "f1", nome: "Colar Feminino", cat: "Colares" }].map((p) => ({ ...p, preco: 10, fotos: [FOTO_OK] }));
+  await abrir(page, it as any);
+  const abas = await page.locator("#dnav [data-cat]").evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.cat));
+  expect(abas).toEqual(["Todas", "Pronta entrega", "Colares", "Pulseiras", "Peças Masculinas"]);
+  await page.locator('#dnav [data-cat="Peças Masculinas"]').evaluate((b) => (b as HTMLElement).click());
+  await expect(page.locator("#grid .card")).toHaveCount(3);
+  await page.locator('#dnav [data-cat="Colares"]').evaluate((b) => (b as HTMLElement).click());
+  await expect(page.locator("#grid .card")).toHaveCount(2);
+});

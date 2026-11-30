@@ -30,7 +30,7 @@ const partes = (arr) => { const out = []; for (let i = 0; i < arr.length; i += P
 export async function lerAtacado(F, db) {
   const s = await F.getDocs(F.collection(db, "atacado"));
   return s.docs.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })).flatMap((d) => d.data().itens || [])
-    .map((p) => { const c = categoriaCerta(p.nome, p.cat); return c === p.cat ? p : { ...p, cat: c }; });
+    .map((p) => { const c = categoriaCerta(p.nome, p.cat), mc = !!p.masc || ehMasc(p.nome, p.cat); return c === p.cat && mc === !!p.masc ? p : { ...p, cat: c, ...(mc ? { masc: true } : {}) }; });
 }
 
 /* ---------- categoria da peça ----------
@@ -45,8 +45,12 @@ const TIPOS = [
   [/\btornozeleiras?\b/, "Tornozeleiras"], [/\bberloques?\b/, "Berloques"],
 ];
 const CAT_TIPO = new Set(TIPOS.map((t) => t[1]).concat(["Pingentes"]));
-const CAT_GENERICA = /^(semi ?joias ouro|semi-joias-ouro|pecas para iniciantes|ofertas|novidades|lancamentos|mais vendidos|outras?)?$/;
+const CAT_GENERICA = /^(semi ?joias ouro|semi-joias-ouro|pecas para iniciantes|ofertas|novidades|lancamentos|mais vendidos|outras?|pecas masculinas)?$/;
 const semAcento = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+/* Peças Masculinas: a peça fica na categoria do tipo (Pulseiras, Colares…) E também aparece na aba "Peças Masculinas"
+ * (marcada com masc:true): pelo nome ("masculina/o") ou porque está na categoria masculina da Yampi */
+export const MASC = "Peças Masculinas";
+export const ehMasc = (nome, cat, cats = []) => [nome, cat, ...cats].some((x) => /masculin/.test(semAcento(x)));
 export function categoriaCerta(nome, cat) {
   cat = String(cat || "").trim();
   const c = semAcento(cat);
@@ -144,6 +148,7 @@ export async function publicarLoja(F, db, uid, precos, atacado, proprios) {
       // variação: a que a revendedora definiu para a peça (ou "sem variação"); se não mexeu, a da Veraneio
       ...(() => { const v = Object.prototype.hasOwnProperty.call(pr.vars, p.id) ? limparVar(pr.vars[p.id]) : p.var; return v ? { var: v } : {}; })(),
       ...(p.rank != null ? { rank: p.rank } : {}),
+      ...(p.masc ? { masc: true } : {}),
       ...(ePE(p.id) ? { pronta: true } : {}),
     };
   });
@@ -153,6 +158,7 @@ export async function publicarLoja(F, db, uid, precos, atacado, proprios) {
     fotos: [], ...(nFotos(p.fotosN) ? { fp: { n: nFotos(p.fotosN), v: Number(p.fotosV) || 1 } } : {}),
     novo: !!p.novo, ordem: 0, ...comPromo(Math.round(Number(p.preco) * 100) / 100, pr.promos[p.id]), proprio: true,
     ...(() => { const v = limparVar(p.var); return v ? { var: v } : {}; })(),
+    ...(ehMasc(p.nome, p.cat) ? { masc: true } : {}),
     ...(ePE(p.id) ? { pronta: true } : {}),
   }));
   const todos = [...(prontos || meus), ...itens];
@@ -178,6 +184,7 @@ export function paraAtacado(p) {
     novo: !!p.novo, ordem: p.ordem ?? 999, preco: Number(p.preco) || 0,
     ...(p.var && p.var.ops && p.var.ops.length ? { var: p.var } : {}),
     ...(p.rank != null ? { rank: p.rank } : {}),
+    ...(p.masc ? { masc: true } : {}),
   };
 }
 export const ativoNaLoja = (p) => p.ativo !== false && !p.esgotado && Number(p.preco) > 0;
@@ -229,7 +236,7 @@ function mapear(p, catNome) {
   const cats = lista(p.categories).map((c) => c.name).filter((n) => !/^(novidades|ofertas|lan[çc]amentos|mais vendidos)$/i.test(String(n).trim()));
   return {
     yampiId: String(p.id), slug: p.slug || "", nome: String(p.name || "").trim(),
-    cat: categoriaCerta(p.name, catNome || cats[0] || ""), preco: Math.round(preco * 100) / 100, precoCheio: Math.round(cheio * 100) / 100,
+    cat: categoriaCerta(p.name, catNome || cats[0] || ""), masc: ehMasc(p.name, catNome, cats), preco: Math.round(preco * 100) / 100, precoCheio: Math.round(cheio * 100) / 100,
     emPromocao: cheio - preco > 0.004, fotos,
     desc: semHtml(p.description), banhoSugerido: banho(`${p.name} ${cats.join(" ")}`),
     bloqueado: !!p.blocked_sale || (!!p.has_variations && skus.length > 1 && !variacao),

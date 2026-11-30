@@ -768,7 +768,7 @@ async function tPecas(){
   const ok=vez();if(!PRODS||!PROPRIOS)loading();
   try{await Promise.all([carregarProds(),carregarProprios()])}catch(e){console.error(e);if(ok())$("main").innerHTML=`<div class="note">Não foi possível carregar as peças. Confira a internet e abra a aba de novo.</div>`;return}
   if(!ok())return;
-  const cats=[...new Set(todas().map(p=>p.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt"));
+  const cats=[...new Set(todas().flatMap(p=>[p.cat,...(p.masc||C.ehMasc(p.nome,p.cat)?[C.MASC]:[])]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt"));
   if(ui.pcat!=="Todas"&&!cats.includes(ui.pcat))ui.pcat="Todas";
   $("main").innerHTML=`<div class="box"><div class="row" style="justify-content:space-between"><h2>Peças da loja</h2><button class="btn ${ASS()?"btn-brand":"btn-ghost"} btn-sm" type="button" id="novaPeca">${ASS()?I.plus:I.lock}Nova peça</button></div>
     <p class="lead">Escolha abaixo como você trabalha. Ligue <b>Pronta entrega</b> nas peças que você tem em mãos${""}. Em <b>Editar</b> você muda o nome e a foto da peça${ASS()?`, e em <b>Nova peça</b> cadastra uma peça sua.`:`. <span class="hint">Cadastrar peças suas é do plano <b>Assinante</b>.</span>`}</p>
@@ -831,7 +831,7 @@ function restaurar(id){
   if($("plist"))pecas();salvarPrecos();toast("Peça restaurada. Toque em Publicar atualização para ela voltar à loja.")}
 function filtradas(){
   const pe=new Set(PR.pronta||[]),oc=new Set(PR.ocultas||[]),en=new Set(PR.encomenda||[]),ex=new Set(PR.excluidas||[]),q=norm(ui.pq);
-  return todas().filter(p=>(ui.pcat==="Todas"||p.cat===ui.pcat)&&(!q||norm(p.nome+" "+nomeLoja(p)).includes(q))
+  return todas().filter(p=>(ui.pcat==="Todas"||p.cat===ui.pcat||(ui.pcat===C.MASC&&(p.masc||C.ehMasc(p.nome,p.cat))))&&(!q||norm(p.nome+" "+nomeLoja(p)).includes(q))
     &&(ui.pf==="excl"?ex.has(p.id):!ex.has(p.id)&&(ui.pf==="todas"||(ui.pf==="pe"?pe.has(p.id)&&!oc.has(p.id):ui.pf==="en"?en.has(p.id)&&!oc.has(p.id):ui.pf==="minhas"?p.proprio:oc.has(p.id)))));
 }
 function segPecas(){

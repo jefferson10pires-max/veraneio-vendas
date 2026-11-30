@@ -2050,10 +2050,11 @@ test.describe("VT1 vitrine sai do ar dias depois do vencimento", () => {
 });
 
 test.describe("CT1 categorias certas", () => {
-  test("CT1-H1 argola em 'Semi joias OURO' vai para Brincos, conjunto em Colares vai para Conjuntos; especiais ficam", async ({ page }) => {
+  test("CT1-H1 argola em 'Semi joias OURO' vai para Brincos, conjunto em Colares vai para Conjuntos; masculinas ficam no tipo e em Peças Masculinas", async ({ page }) => {
     const itens = [
       { id: "a1", nome: "Argola Lisa Ouro OB06", cat: "Semi joias OURO" }, { id: "a2", nome: "Conjunto Borboleta C347", cat: "Colares" },
-      { id: "a3", nome: "Piercing Fake Bolinhas PI08", cat: "Brincos" }, { id: "a4", nome: "Pulseira Masculina Elos P172", cat: "Peças Masculinas" },
+      { id: "a3", nome: "Piercing Fake Bolinhas PI08", cat: "Brincos" }, { id: "a4", nome: "Pulseira Masculina Elos P172", cat: "Peças Masculinas" }, { id: "a7", nome: "Colar corrente Masculino C66", cat: "Colares" },
+      { id: "a8", nome: "Corrente Grumet", cat: "Colares", masc: true },
       { id: "a5", nome: "Chaveiro Com sua LOGO", cat: "" }, { id: "a6", nome: "Bracelete Nó BR01", cat: "Pulseiras" },
     ].map((p) => ({ ...p, banho: "Ouro 18k", desc: "", fotos: [FOTO], novo: false, ordem: 999, preco: 30 }));
     const s = seed(0, { "atacado/p0": { itens } });
@@ -2061,11 +2062,16 @@ test.describe("CT1 categorias certas", () => {
     await entrar(page);
     await aba(page, "Peças").click();
     const opts = await page.locator("#pcat option").allTextContents();
-    expect(opts).toEqual(["Todas as categorias", "Bracelete", "Brincos", "Conjuntos", "Outras", "Peças Masculinas", "Piercing"]);
+    expect(opts).toEqual(["Todas as categorias", "Bracelete", "Brincos", "Colares", "Conjuntos", "Outras", "Peças Masculinas", "Piercing", "Pulseiras"]);
+    await page.locator("#pcat").selectOption("Peças Masculinas");
+    await expect(page.locator("#plist .pr")).toHaveCount(3);
+    await page.locator("#pcat").selectOption("Todas");
     await page.locator("[data-pe]").first().check();
     await publicar(page);
     const d = await db(page), cat = Object.fromEntries(d["catalogos/u1/partes/p0"].itens.map((x: any) => [x.id, x.cat]));
-    expect(cat).toEqual({ a1: "Brincos", a2: "Conjuntos", a3: "Piercing", a4: "Peças Masculinas", a5: "Outras", a6: "Bracelete" });
+    expect(cat).toEqual({ a1: "Brincos", a2: "Conjuntos", a3: "Piercing", a4: "Pulseiras", a5: "Outras", a6: "Bracelete", a7: "Colares", a8: "Colares" });
+    const masc = d["catalogos/u1/partes/p0"].itens.filter((x: any) => x.masc).map((x: any) => x.id).sort();
+    expect(masc).toEqual(["a4", "a7", "a8"]);
     expect(erros).toEqual([]);
   });
 });
