@@ -62,6 +62,26 @@ service cloud.firestore {
           && exists(c) && get(c).data.get('diasGratis', 0) is int && get(c).data.get('diasGratis', 0) > 0
           && request.time >= get(p).data.primeiroAcesso + duration.value(get(c).data.diasGratis, 'd')));
     }
+    // Dias que a vitrine continua no ar depois que o painel trava (padrão 5)
+    function carencia() {
+      let c = /databases/$(database)/documents/config/planos;
+      return exists(c) && get(c).data.get('carenciaVitrine', 5) is int ? get(c).data.get('carenciaVitrine', 5) : 5;
+    }
+    // Vitrine fora do ar: painel travado há mais de carencia() dias (grátis encerrado ou assinatura vencida, sem pagar)
+    function foraDoAr(uid) {
+      let p = /databases/$(database)/documents/planos/$(uid);
+      let c = /databases/$(database)/documents/config/planos;
+      let dias = exists(c) && get(c).data.get('diasGratis', 0) is int ? get(c).data.get('diasGratis', 0) : 0;
+      return exists(p) && !assinante(uid) && (
+          (get(p).data.get('gratisAte', null) is timestamp
+            && request.time >= get(p).data.gratisAte + duration.value(carencia(), 'd'))
+          || (!(get(p).data.get('gratisAte', null) is timestamp)
+            && get(p).data.get('primeiroAcesso', null) is timestamp && dias > 0
+            && request.time >= get(p).data.primeiroAcesso + duration.value(dias + carencia(), 'd')))
+        && (get(p).data.get('plano', '') != 'assinante'
+          || !(get(p).data.get('pagoAte', null) is timestamp)
+          || request.time >= get(p).data.pagoAte + duration.value(tolerancia() + carencia(), 'd'));
+    }
     // pode mudar a loja: ADM sempre; a dona enquanto o período gratuito não venceu (ou é assinante)
     function edita(uid) { return isAdmin() || (isLoja(uid) && !vencido(uid)); }
     function isCor(v) { return v is string && v.matches('^#[0-9a-fA-F]{6}$'); }
@@ -137,7 +157,8 @@ service cloud.firestore {
     // prazo grátis, tolerância depois do vencimento, valores da assinatura e chave PÚBLICA do Mercado Pago
     // (a chave secreta fica só no servidor, no cofre do Google)
     function configPlanosOk(d) {
-      return d.keys().hasOnly(['diasGratis', 'tolerancia', 'valor', 'valorPix', 'mpPublicKey', 'em'])
+      return d.keys().hasOnly(['diasGratis', 'tolerancia', 'carenciaVitrine', 'valor', 'valorPix', 'mpPublicKey', 'em'])
+        && (!('carenciaVitrine' in d) || (d.carenciaVitrine is int && d.carenciaVitrine >= 0 && d.carenciaVitrine <= 60))
         && (!('diasGratis' in d) || (d.diasGratis is int && d.diasGratis >= 0 && d.diasGratis <= 3650))
         && (!('tolerancia' in d) || (d.tolerancia is int && d.tolerancia >= 0 && d.tolerancia <= 60))
         && (!('valor' in d) || ((d.valor is int || d.valor is float) && d.valor >= 0 && d.valor <= 10000))
@@ -177,7 +198,7 @@ service cloud.firestore {
     }
 
     match /catalogos/{uid}/partes/{parte} {
-      allow read: if true;
+      allow read: if dono(uid) || !foraDoAr(uid);
       allow write: if edita(uid) && parte.matches('^p([0-9]|[1-3][0-9])$');
     }
 

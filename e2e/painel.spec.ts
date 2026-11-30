@@ -1238,7 +1238,7 @@ test.describe("PZ1 prazo do período gratuito", () => {
     await expect(page.locator("#toast")).toContainText("Planos e cobrança salvos");
     await expect(page.locator("#main")).toContainText("Grátis: 30 dias");
     expect((await db(page))["config/planos"].diasGratis).toBe(30);
-    await expect(page.locator(".rescard", { hasText: "Loja Velha" }).locator(".pill.pl-vencido")).toHaveText("Gratuito encerrado");
+    await expect(page.locator(".rescard", { hasText: "Loja Velha" }).locator(".pill.pl-vencido")).toHaveText("Vitrine fora do ar") // venceu há mais de 5 dias;
     await expect(page.locator(".rescard", { hasText: "Loja Velha" })).toContainText("encerrou há 10");
     await expect(page.locator(".rescard").filter({ hasNotText: "Loja Velha" })).toContainText("faltam 25");
     await page.locator("#rst").selectOption("vencido");
@@ -1987,5 +1987,53 @@ test.describe("FG1 fim do período grátis (ADM)", () => {
     await entrar(page);
     await expect(page.locator(".plano")).toContainText("Período gratuito encerrado");
     await expect(page.locator("#nav .lk").first()).toBeVisible();
+  });
+});
+
+test.describe("VT1 vitrine sai do ar dias depois do vencimento", () => {
+  const dia = 864e5;
+  test("VT1-H1 antes de vencer: aviso com as duas datas", async ({ page }) => {
+    const fim = new Date(Date.now() + 3 * dia); fim.setHours(23, 59, 59, 0);
+    await preparar(page, { seed: seed(10, { "config/planos": { diasGratis: 30, valor: 29.9, mpPublicKey: "TEST-1234abcd-5678" },
+      "planos/u1": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - dia }, gratisAte: { __ts: fim.getTime() } } }) });
+    await entrar(page);
+    const box = page.locator(".box", { hasText: "Seja Assinante" });
+    await expect(box).toContainText(`Seu acesso gratuito vai até ${fim.toLocaleDateString("pt-BR")}`);
+    await expect(box).toContainText(`5 dias depois (${new Date(fim.getTime() + 5 * dia).toLocaleDateString("pt-BR")})`);
+  });
+  test("VT1-H2 painel travado: avisa quando a vitrine sai do ar (carência do ADM)", async ({ page }) => {
+    const fim = Date.now() - 2 * dia;
+    await preparar(page, { seed: seed(10, { "config/planos": { diasGratis: 30, carenciaVitrine: 4 },
+      "planos/u1": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - 40 * dia }, gratisAte: { __ts: fim } } }) });
+    await entrar(page);
+    await expect(page.locator(".avisovit")).toContainText(`Sua vitrine fica fora do ar em ${new Date(fim + 4 * dia).toLocaleDateString("pt-BR")}`);
+    await expect(page.locator(".avisovit")).toContainText("4 dias depois do vencimento");
+  });
+  test("VT1-H3 passou da carência: painel avisa que a vitrine está fora do ar", async ({ page }) => {
+    const fim = Date.now() - 6 * dia;
+    const s = seed(10, { "config/planos": { diasGratis: 30 }, "planos/u1": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - 40 * dia }, gratisAte: { __ts: fim } } });
+    await preparar(page, { seed: s });
+    await entrar(page);
+    await expect(page.locator(".avisovit")).toContainText("Sua vitrine está fora do ar desde");
+  });
+  test("VT1-H3b ADM mostra e filtra 'Vitrine fora do ar'", async ({ page }) => {
+    const s = seed(10, { "config/planos": { diasGratis: 30 }, "planos/u1": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - 40 * dia }, gratisAte: { __ts: Date.now() - 6 * dia } } });
+    await preparar(page, { seed: s });
+    await entrar(page, "adm@teste.com", "/adm");
+    await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click();
+    await expect(page.locator(".rescard", { hasText: "Kailane Joias" }).locator(".pill.pl-gratuito")).toHaveText("Vitrine fora do ar");
+    await page.locator("#rst").selectOption("foradoar");
+    await expect(page.locator(".rescard")).toHaveCount(1);
+  });
+  test("VT1-H4 ADM grava a carência da vitrine em Planos e cobrança", async ({ page }) => {
+    await preparar(page, { seed: seed(10, { "config/planos": { diasGratis: 30 } }) });
+    await entrar(page, "adm@teste.com", "/adm");
+    await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click();
+    await page.getByRole("button", { name: "Planos e cobrança" }).click();
+    await expect(page.locator("#pzC")).toHaveValue("5");
+    await page.locator("#pzC").fill("7");
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.locator("#toast")).toContainText("salvos");
+    expect((await db(page))["config/planos"]).toMatchObject({ diasGratis: 30, carenciaVitrine: 7 });
   });
 });

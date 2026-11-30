@@ -423,6 +423,40 @@ test("R35 fim do grátis por data (gratisAte): só o ADM marca; data futura libe
   await assertSucceeds(setDoc(doc(adm(), "planos/nova"), { plano: "gratuito", gratisAte: Timestamp.fromMillis(Date.now() + 30 * dia), mudadoEm: serverTimestamp() }, { merge: true }));
 });
 
+test("R36 vitrine sai do ar 'carência' dias depois do vencimento; volta quando paga; dona e ADM ainda leem", async () => {
+  const set = (pl, cfg = { diasGratis: 30 }) => env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    await setDoc(doc(db, "planos/rev"), pl);
+    await setDoc(doc(db, "config/planos"), cfg);
+    await setDoc(doc(db, "catalogos/rev/partes/p0"), { itens: [] });
+  });
+  const le = () => getDocs(collection(visitante(), "catalogos/rev/partes"));
+  const ts = (d) => Timestamp.fromMillis(Date.now() + d * dia);
+  await set({ plano: "gratuito", gratisAte: ts(-4) });                       // venceu há 4 dias: ainda no ar
+  await assertSucceeds(le());
+  await set({ plano: "gratuito", gratisAte: ts(-6) });                       // há 6 dias: fora do ar
+  await assertFails(le());
+  await assertSucceeds(getDocs(collection(rev(), "catalogos/rev/partes")));
+  await assertSucceeds(getDocs(collection(adm(), "catalogos/rev/partes")));
+  await assertSucceeds(getDoc(doc(visitante(), "lojas/rev")));                // a página da loja ainda abre (mostra "em pausa")
+  await set({ plano: "gratuito", gratisAte: ts(-6) }, { diasGratis: 30, carenciaVitrine: 10 }); // ADM deu 10 dias
+  await assertSucceeds(le());
+  await set({ plano: "gratuito", primeiroAcesso: ts(-34) });                  // 30 dias + 4: no ar
+  await assertSucceeds(le());
+  await set({ plano: "gratuito", primeiroAcesso: ts(-36) });                  // 30 dias + 6: fora
+  await assertFails(le());
+  await set({ plano: "assinante", primeiroAcesso: ts(-400), pagoAte: ts(-3) }); // assinatura venceu há 3 dias: no ar
+  await assertSucceeds(le());
+  await set({ plano: "assinante", primeiroAcesso: ts(-400), pagoAte: ts(-6) }); // há 6 dias: fora
+  await assertFails(le());
+  await set({ plano: "assinante", primeiroAcesso: ts(-400), pagoAte: ts(25) });  // pagou: volta
+  await assertSucceeds(le());
+  await set({ plano: "assinante", primeiroAcesso: ts(-400), pagoAte: null });    // sem vencimento
+  await assertSucceeds(le());
+  await assertSucceeds(setDoc(doc(adm(), "config/planos"), { carenciaVitrine: 5 }, { merge: true }));
+  await assertFails(setDoc(doc(adm(), "config/planos"), { carenciaVitrine: 99 }, { merge: true }));
+});
+
 // --- R99: tudo que o app gravou nos testes do painel/ADM (e2e/escritas-gravadas.json, gerado por `npm test`)
 // é reproduzido aqui com as regras reais. Pega casos em que o app grava algo que as regras recusam.
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

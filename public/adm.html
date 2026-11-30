@@ -282,7 +282,7 @@ const BANHOS=["Ouro 18k","Ródio branco","Ródio negro","Ouro rosé","Prata"];
 
 let PLANOS=Object.create(null),ASSIN=Object.create(null);
 /* config/planos: prazo grátis, tolerância, valores da assinatura e chave pública do Mercado Pago */
-let CFG_PL={diasGratis:0,tolerancia:0,valor:0,valorPix:0,mpPublicKey:""};
+let CFG_PL={diasGratis:0,tolerancia:0,carenciaVitrine:5,valor:0,valorPix:0,mpPublicKey:""};
 let DIAS_GRATIS=0; /* prazo do período gratuito em dias (0 = sem prazo) */
 const sit=uid=>C.situacaoPlano(PLANOS[uid],CFG_PL);
 const planoDe=uid=>sit(uid).assinante?"assinante":"gratuito";
@@ -364,7 +364,7 @@ async function carregar(){
   try{const c=await getDoc(doc(db,"sistema","config"));CFG_ADM=Object.assign({promo:"nao"},c.exists()?c.data():{})}catch(e){CFG_ADM={promo:"nao"}}
   try{const c=await getDocs(collection(db,"contas"));CONTAS={};c.docs.forEach(d=>CONTAS[d.id]=d.data())}catch(e){}
   try{const c=await getDocs(collection(db,"planos"));PLANOS=Object.create(null);c.docs.forEach(d=>PLANOS[d.id]=d.data())}catch(e){}
-  try{const c=await getDoc(doc(db,"config","planos"));CFG_PL={diasGratis:0,tolerancia:0,valor:0,valorPix:0,mpPublicKey:"",...(c.exists()?c.data():{})};DIAS_GRATIS=Number(CFG_PL.diasGratis)||0}catch(e){DIAS_GRATIS=0}
+  try{const c=await getDoc(doc(db,"config","planos"));CFG_PL={diasGratis:0,tolerancia:0,carenciaVitrine:5,valor:0,valorPix:0,mpPublicKey:"",...(c.exists()?c.data():{})};DIAS_GRATIS=Number(CFG_PL.diasGratis)||0}catch(e){DIAS_GRATIS=0}
   try{const c=await getDocs(collection(db,"assinaturas"));ASSIN=Object.create(null);c.docs.forEach(d=>ASSIN[d.id]=d.data())}catch(e){}
   /* responsável, cidade e último acesso ficam em contas/ e acessos/ (só o ADM lê); lojas/ é público */
   let AC={};try{const a=await getDocs(collection(db,"acessos"));a.docs.forEach(d=>AC[d.id]=d.data().em)}catch(e){}
@@ -453,12 +453,12 @@ function tGeral(){
 
 /* ---------- REVENDEDORAS ---------- */
 function tRes(){
-  const q=norm(ui.q),l=LOJAS.filter(x=>(ui.st==="todas"||(ui.st==="vencido"?vencido(x.uid):ui.st==="assinante"||ui.st==="gratuito"?planoDe(x.uid)===ui.st:x.status===ui.st))&&(!q||norm(`${x.nome} ${x.resp} ${x.cidade} ${x.slug}`).includes(q)));
+  const q=norm(ui.q),l=LOJAS.filter(x=>(ui.st==="todas"||(ui.st==="vencido"?vencido(x.uid):ui.st==="foradoar"?sit(x.uid).foraDoAr:ui.st==="assinante"||ui.st==="gratuito"?planoDe(x.uid)===ui.st:x.status===ui.st))&&(!q||norm(`${x.nome} ${x.resp} ${x.cidade} ${x.slug}`).includes(q)));
   $("main").innerHTML=`<div class="box"><div class="row" style="justify-content:space-between"><h2>Revendedoras</h2><button class="btn btn-brand btn-sm" type="button" id="nova">+ Nova</button></div>
     <div class="tools"><label class="sbox"><span class="sr">Buscar</span>${I.search}<input id="rq" type="search" placeholder="Loja, nome ou cidade" value="${esc(ui.q)}"></label>
-      <select id="rst" aria-label="Status"><option value="todas">Todas (${LOJAS.length})</option><option value="ativa" ${ui.st==="ativa"?"selected":""}>Ativas</option><option value="pausada" ${ui.st==="pausada"?"selected":""}>Pausadas</option><option value="assinante" ${ui.st==="assinante"?"selected":""}>Assinantes (${LOJAS.filter(x=>planoDe(x.uid)==="assinante").length})</option><option value="gratuito" ${ui.st==="gratuito"?"selected":""}>Gratuitas (${LOJAS.filter(x=>planoDe(x.uid)==="gratuito").length})</option>${DIAS_GRATIS||LOJAS.some(x=>sit(x.uid).gratisAte)?`<option value="vencido" ${ui.st==="vencido"?"selected":""}>Gratuito encerrado (${LOJAS.filter(x=>vencido(x.uid)).length})</option>`:""}</select></div>
+      <select id="rst" aria-label="Status"><option value="todas">Todas (${LOJAS.length})</option><option value="ativa" ${ui.st==="ativa"?"selected":""}>Ativas</option><option value="pausada" ${ui.st==="pausada"?"selected":""}>Pausadas</option><option value="assinante" ${ui.st==="assinante"?"selected":""}>Assinantes (${LOJAS.filter(x=>planoDe(x.uid)==="assinante").length})</option><option value="gratuito" ${ui.st==="gratuito"?"selected":""}>Gratuitas (${LOJAS.filter(x=>planoDe(x.uid)==="gratuito").length})</option>${DIAS_GRATIS||LOJAS.some(x=>sit(x.uid).gratisAte)?`<option value="vencido" ${ui.st==="vencido"?"selected":""}>Gratuito encerrado (${LOJAS.filter(x=>vencido(x.uid)).length})</option>`:""}${LOJAS.some(x=>sit(x.uid).foraDoAr)?`<option value="foradoar" ${ui.st==="foradoar"?"selected":""}>Vitrine fora do ar (${LOJAS.filter(x=>sit(x.uid).foraDoAr).length})</option>`:""}</select></div>
     <div class="row" style="align-items:center;gap:10px;margin-top:4px"><button class="btn btn-ghost btn-sm" type="button" id="pzAbre">Planos e cobrança</button><button class="btn btn-ghost btn-sm" type="button" id="fgAbre">Fim do grátis (todas)</button>
-      <span class="hint">Grátis: ${DIAS_GRATIS?`${DIAS_GRATIS} dias`:"sem prazo"} · Assinatura: ${CFG_PL.valor?`${brl(CFG_PL.valor)}/mês no cartão · ${brl(CFG_PL.valorPix||CFG_PL.valor)} no Pix`:"valor não definido"}${CFG_PL.tolerancia?` · tolerância ${CFG_PL.tolerancia} dias`:""}</span></div>
+      <span class="hint">Grátis: ${DIAS_GRATIS?`${DIAS_GRATIS} dias`:"sem prazo"} · Assinatura: ${CFG_PL.valor?`${brl(CFG_PL.valor)}/mês no cartão · ${brl(CFG_PL.valorPix||CFG_PL.valor)} no Pix`:"valor não definido"}${CFG_PL.tolerancia?` · tolerância ${CFG_PL.tolerancia} dias`:""} · vitrine sai do ar ${CFG_PL.carenciaVitrine??5} dias depois</span></div>
     <div class="leads" id="rl">${l.length?l.map(resCard).join(""):`<p class="hint">Nenhuma revendedora encontrada.</p>`}</div>
     <span class="hint">Números dos últimos 30 dias. Pausar tira a loja do ar sem apagar nada.</span></div>`;
   $("nova").onclick=formNova;
@@ -489,8 +489,8 @@ function resCard(l){const a=ag(l.uid);return `<div class="rescard">
 /* ---------- plano / assinatura de cada revendedora ---------- */
 function pillPlano(uid){const s=sit(uid);
   if(s.assinante)return `<span class="pill pl-assinante ${s.atrasado?"pl-vencido":""}">${s.atrasado?"Pagamento atrasado":"Assinante"}</span>`;
-  if(s.expirou)return `<span class="pill pl-gratuito pl-vencido">Assinatura vencida</span>`;
-  return `<span class="pill pl-gratuito ${s.vencido?"pl-vencido":""}">${s.vencido?"Gratuito encerrado":"Gratuito"}</span>`}
+  if(s.expirou)return `<span class="pill pl-gratuito pl-vencido">${s.foraDoAr?"Vitrine fora do ar":"Assinatura vencida"}</span>`;
+  return `<span class="pill pl-gratuito ${s.vencido?"pl-vencido":""}">${s.foraDoAr?"Vitrine fora do ar":s.vencido?"Gratuito encerrado":"Gratuito"}</span>`}
 function linhaAssinatura(uid){const s=sit(uid),c=(ASSIN[uid]||{}).cartao;if(!s.assinante&&!s.expirou&&!c)return "";
   const partes=[];
   if(s.assinante||s.expirou)partes.push(`Assinante (${ORIGEM[s.origem]||"manual"})`);
@@ -538,7 +538,7 @@ function formGratuito(lj){const temCartao=cartaoAtivo(lj.uid);
 const fimDoDia=v=>{const d=v?new Date(v+"T23:59:59"):null;return d&&!isNaN(d)?d:null};
 const ymd=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 function txtFimGratis(uid){const s=sit(uid);if(!s.gratisAte||planoDe(uid)!=="gratuito")return "";
-  return ` · <b>grátis até ${dataBR(s.gratisAte)}</b>${s.vencido?" (encerrado)":s.restaGratis===1?" (falta 1 dia)":` (faltam ${s.restaGratis} dias)`}`}
+  return ` · <b>grátis até ${dataBR(s.gratisAte)}</b>${s.foraDoAr?" (vitrine fora do ar)":s.vencido?` (encerrado · vitrine sai do ar em ${dataBR(s.vitrineAte)})`:s.restaGratis===1?" (falta 1 dia)":` (faltam ${s.restaGratis} dias)`}`}
 function fimPadrao(uid){const p=PLANOS[uid]||{},ini=C.emMs(p.primeiroAcesso);return DIAS_GRATIS&&ini!=null?ini+DIAS_GRATIS*86400000:null}
 async function gravarFimGratis(uid,d){const r=doc(db,"planos",uid),dado={gratisAte:d?Timestamp.fromDate(d):null,mudadoEm:serverTimestamp()};
   if(!PLANOS[uid]||!PLANOS[uid].plano)dado.plano="gratuito";
@@ -581,10 +581,11 @@ function formFimGratisTodas(){
 }
 function formPlanos(){const c=CFG_PL,n=v=>v?String(v).replace(".",","):"";
   abrir(`${head("Planos e cobrança")}<form class="px" id="pzf" novalidate style="display:flex;flex-direction:column;gap:12px;padding-bottom:18px">
-    <div class="field"><label for="pzD">Período gratuito (dias)</label><input id="pzD" type="number" inputmode="numeric" min="0" max="3650" step="1" value="${c.diasGratis||""}" placeholder="Sem prazo"><span class="hint">Conta a partir do 1º acesso. Em branco ou 0 = sem prazo.</span></div>
+    <div class="field"><label for="pzD">Período gratuito (dias)</label><input id="pzD" type="number" inputmode="numeric" min="0" max="3650" step="1" value="${c.diasGratis||""}" placeholder="Sem prazo"><span class="hint">Conta a partir do 1º acesso. Vale para quem não tem data marcada em “Prazo grátis”. Em branco ou 0 = sem prazo.</span></div>
     <div class="field"><label for="pzV">Assinatura no cartão (R$ por mês)</label><input id="pzV" inputmode="decimal" value="${n(c.valor)}" placeholder="Ex.: 39,90"><span class="hint">Cobrado todo mês automaticamente.</span></div>
     <div class="field"><label for="pzP">Mensalidade no Pix (R$)</label><input id="pzP" inputmode="decimal" value="${n(c.valorPix)}" placeholder="Igual ao cartão"><span class="hint">Ela paga a cada mês pelo painel.</span></div>
     <div class="field"><label for="pzT">Tolerância depois do vencimento (dias)</label><input id="pzT" type="number" inputmode="numeric" min="0" max="60" step="1" value="${c.tolerancia||""}" placeholder="0"><span class="hint">Dias que ela continua liberada depois de vencer, antes de travar.</span></div>
+    <div class="field"><label for="pzC">Vitrine sai do ar (dias depois do vencimento)</label><input id="pzC" type="number" inputmode="numeric" min="0" max="60" step="1" value="${c.carenciaVitrine??5}"><span class="hint">O painel trava no dia do vencimento; a vitrine continua no ar por esses dias e depois aparece “em pausa” até ela pagar.</span></div>
     <div class="field"><label for="pzK">Chave pública do Mercado Pago (Public Key)</label><input id="pzK" autocomplete="off" spellcheck="false" value="${esc(c.mpPublicKey||"")}" placeholder="APP_USR-… ou TEST-…"><span class="hint">É a chave <b>pública</b>. A chave secreta (Access Token) nunca vai aqui.</span></div>
     <span class="hint" id="pzE" role="alert"></span>
     <button class="btn btn-brand" type="submit" id="pzOk">Salvar</button></form>`);
@@ -594,10 +595,12 @@ function formPlanos(){const c=CFG_PL,n=v=>v?String(v).replace(".",","):"";
     const valor=Math.round(dec($("pzV").value)*100)/100,valorPix=Math.round(dec($("pzP").value)*100)/100,k=$("pzK").value.trim();
     if(!Number.isFinite(dias)||dias<0||dias>3650){E.textContent="Período gratuito: de 0 a 3650 dias.";return}
     if(!Number.isFinite(tol)||tol<0||tol>60){E.textContent="Tolerância: de 0 a 60 dias.";return}
+    const car=$("pzC").value.trim()===""?5:Math.floor(Number($("pzC").value));
+    if(!Number.isFinite(car)||car<0||car>60){E.textContent="Vitrine: de 0 a 60 dias.";return}
     if(!Number.isFinite(valor)||valor<0||valor>10000||(valor>0&&valor<1)){E.textContent="Valor do cartão inválido (mínimo R$ 1,00).";return}
     if(!Number.isFinite(valorPix)||valorPix<0||valorPix>10000||(valorPix>0&&valorPix<1)){E.textContent="Valor do Pix inválido (mínimo R$ 1,00).";return}
     if(k&&!/^(APP_USR|TEST)-[A-Za-z0-9-]{8,120}$/.test(k)){E.textContent="A chave pública começa com APP_USR- ou TEST-.";return}
-    $("pzOk").disabled=true;const d={diasGratis:dias,tolerancia:tol,valor,valorPix,mpPublicKey:k,em:serverTimestamp()};
+    $("pzOk").disabled=true;const d={diasGratis:dias,tolerancia:tol,carenciaVitrine:car,valor,valorPix,mpPublicKey:k,em:serverTimestamp()};
     try{await setDoc(doc(db,"config","planos"),d,{merge:true});CFG_PL={...CFG_PL,...d};DIAS_GRATIS=dias;if(ui.st==="vencido"&&!dias)ui.st="todas";fechar();tRes();toast("Planos e cobrança salvos")}
     catch(err){console.error(err);E.textContent="Não foi possível salvar.";$("pzOk").disabled=false}};
 }

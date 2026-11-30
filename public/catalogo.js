@@ -274,8 +274,17 @@ export function situacaoPlano(p, cfg, agora = Date.now()) {
   let restaGratis = null, vencidoG = false;
   if (!assinante && gratisAte != null) { restaGratis = Math.ceil((gratisAte - agora) / DIA_MS); vencidoG = agora >= gratisAte; }
   else if (!assinante && dias > 0 && ini != null) { restaGratis = dias - Math.floor((agora - ini) / DIA_MS); vencidoG = restaGratis <= 0; }
+  // quando o painel trava e, alguns dias depois (carenciaVitrine, padrão 5), quando a vitrine sai do ar
+  const car = Math.max(0, Math.floor(Number(cfg.carenciaVitrine ?? 5) || 0));
+  const fimGratis = gratisAte != null ? gratisAte : dias > 0 && ini != null ? ini + dias * DIA_MS : null;
+  let fimAcesso = null;
+  if (assinante) fimAcesso = limite;
+  else if (fimGratis != null) fimAcesso = marcado && limite != null ? Math.max(fimGratis, limite) : fimGratis;
+  const vitrineAte = fimAcesso == null ? null : fimAcesso + car * DIA_MS;
   return {
     assinante,
+    fimAcesso, vitrineAte, carencia: car,
+    foraDoAr: !assinante && vencidoG && vitrineAte != null && agora >= vitrineAte, // vitrine fora do ar
     expirou: marcado && !assinante,                       // assinatura venceu (passou da tolerância)
     atrasado: assinante && pagoAte != null && agora >= pagoAte, // venceu, ainda na tolerância
     semVencimento: assinante && pagoAte == null,

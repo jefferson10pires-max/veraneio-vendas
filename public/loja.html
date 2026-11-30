@@ -445,7 +445,9 @@ async function carregar(){
   if(s.empty)return "semloja";
   UID=s.docs[0].id;L=s.docs[0].data();
   if(L.status!=="ativa")return "pausada";
-  const [c,b,ra]=await Promise.all([getDocs(collection(db,"catalogos",UID,"partes")),getDoc(doc(db,"banners",UID)).catch(()=>null),getDoc(doc(db,"lojas",UID,"pub","resumoAvaliacoes")).catch(()=>null)]);
+  // vitrine fora do ar (plano vencido há mais de alguns dias): o banco recusa o catálogo e a loja aparece em pausa
+  const [c,b,ra]=await Promise.all([getDocs(collection(db,"catalogos",UID,"partes")).catch(e=>{if(e&&e.code==="permission-denied")return null;throw e}),getDoc(doc(db,"banners",UID)).catch(()=>null),getDoc(doc(db,"lojas",UID,"pub","resumoAvaliacoes")).catch(()=>null)]);
+  if(!c)return "pausada";
   RESUMO=limparResumo(ra&&ra.exists()?ra.data():null);
   ITENS=c.docs.sort((x,y)=>x.id.localeCompare(y.id,undefined,{numeric:true})).flatMap(d=>d.data().itens||[]);
   tokensFotos();

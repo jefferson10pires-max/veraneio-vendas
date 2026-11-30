@@ -116,6 +116,7 @@ a{color:inherit}
 .estr{color:#e7a417;letter-spacing:1px;font-size:15px;white-space:nowrap}.estr span{color:#d6d6d6}
 .avtxt{margin:0;font-size:14.5px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
 .avpub{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.avisovit{margin:0 0 8px;padding:10px 12px;border-radius:10px;background:#fdecea;color:#8a1c12;font-size:14px;line-height:1.45}
 .pill{display:inline-block;font-size:11.5px;font-weight:500;padding:2px 9px;border-radius:999px;white-space:nowrap}
 .pill.enviado,.pill.recuperado{background:color-mix(in srgb,var(--ok) 13%,transparent);color:var(--ok)}
 .pill.abandonado{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
@@ -388,8 +389,12 @@ const ABAS_VENC=["inicio","pedidos"];
 const vendeAssinatura=()=>Number(CFGP.valor)>0||Number(CFGP.valorPix)>0;
 const MSG_ASS=()=>vendeAssinatura()?"Cadastrar peças suas é do plano Assinante. Assine no Início.":"Cadastrar peças suas é do plano Assinante. Fale com a Veraneio para assinar.";
 const dataBR=ms=>ms?new Date(ms).toLocaleDateString("pt-BR"):"";
+/* aviso da vitrine: o painel trava no vencimento e a vitrine sai do ar S.carencia dias depois */
+const avisoVitrine=()=>S.vitrineAte==null?"":S.foraDoAr?`<p class="avisovit" role="alert"><b>Sua vitrine está fora do ar desde ${dataBR(S.vitrineAte)}.</b> As clientes veem a loja em pausa. Regularize o pagamento para ela voltar na hora.</p>`
+  :`<p class="avisovit" role="alert"><b>Sua vitrine fica fora do ar em ${dataBR(S.vitrineAte)}</b> (${S.carencia===1?"1 dia":S.carencia+" dias"} depois do vencimento). Regularize o pagamento antes para suas clientes continuarem comprando.</p>`;
 function travaVenc(){return `<div class="trava" role="status"><h3>${I.lock}${S.expirou?"Sua assinatura venceu":"Seu período gratuito terminou"}</h3>
-  <p class="hint" style="margin:0">Sua loja continua no ar com o que você já publicou, e você segue vendo seus pedidos. Para voltar a mudar peças, preços e a aparência da loja, ${vendeAssinatura()?"assine abaixo":"fale com a Veraneio e torne-se <b>Assinante</b>"}.</p>${vendeAssinatura()?botoesPagar():""}</div>`}
+  ${avisoVitrine()}
+  <p class="hint" style="margin:0">${S.foraDoAr?"Você segue vendo seus pedidos.":"Até lá sua loja continua no ar com o que você já publicou, e você segue vendo seus pedidos."} Para voltar a mudar peças, preços e a aparência da loja, ${vendeAssinatura()?"assine abaixo":"fale com a Veraneio e torne-se <b>Assinante</b>"}.</p>${vendeAssinatura()?botoesPagar():""}</div>`}
 function tBloqueada(){$("main").innerHTML=`${travaVenc()}
   <div class="box"><h3>Sua conta</h3><div class="linkbox"><code>${esc(U.email)}</code></div>
     <div class="row"><button class="btn btn-ghost btn-sm" type="button" id="out">Sair</button></div></div>`;
@@ -407,9 +412,10 @@ function boxAssinatura(){if(S.semVencimento)return "";
     <div class="row"><button class="btn btn-ghost btn-sm" type="button" id="cancAss">Cancelar assinatura</button></div></div>`;
   if(!vendeAssinatura())return "";
   if(S.assinante){const urg=S.atrasado||(S.diasParaVencer!==null&&S.diasParaVencer<=5);
-    return `<div class="box ${urg?"trava":""}"><h3>Sua assinatura</h3><p style="margin:0">${S.atrasado?`Venceu em <b>${dataBR(S.pagoAte)}</b>. Pague até <b>${dataBR(S.limite-1)}</b> para não travar o painel.`:urg?`Vence em <b>${S.diasParaVencer<=0?"hoje":S.diasParaVencer===1?"1 dia":S.diasParaVencer+" dias"}</b> (${dataBR(S.pagoAte)}).`:`Paga até <b>${dataBR(S.pagoAte)}</b>.`}</p>${botoesPagar()}</div>`}
+    return `<div class="box ${urg?"trava":""}"><h3>Sua assinatura</h3><p style="margin:0">${S.atrasado?`Venceu em <b>${dataBR(S.pagoAte)}</b>. Pague até <b>${dataBR(S.limite-1)}</b> para não travar o painel. Sem pagamento, sua vitrine sai do ar em <b>${dataBR(S.vitrineAte)}</b>.`:urg?`Vence em <b>${S.diasParaVencer<=0?"hoje":S.diasParaVencer===1?"1 dia":S.diasParaVencer+" dias"}</b> (${dataBR(S.pagoAte)}).`:`Paga até <b>${dataBR(S.pagoAte)}</b>.`}</p>${botoesPagar()}</div>`}
   if(S.vencido)return ""; /* a trava já mostra os botões */
-  return `<div class="box"><h3>Seja Assinante</h3><p class="hint" style="margin:0">Libere o cadastro das suas peças e continue editando a loja depois do período gratuito.</p>${botoesPagar()}</div>`}
+  const perto=S.fimAcesso!=null&&S.restaGratis!==null&&S.restaGratis<=7;
+  return `<div class="box ${perto?"trava":""}"><h3>Seja Assinante</h3>${S.fimAcesso!=null?`<p style="margin:0 0 6px">Seu acesso gratuito vai até <b>${dataBR(S.fimAcesso-1)}</b>. Depois disso o painel trava e, ${S.carencia===1?"1 dia":S.carencia+" dias"} depois (<b>${dataBR(S.vitrineAte)}</b>), sua vitrine sai do ar até você assinar.</p>`:""}<p class="hint" style="margin:0">Libere o cadastro das suas peças e continue editando a loja depois do período gratuito.</p>${botoesPagar()}</div>`}
 async function apiPag(acao,dados={}){const t=await A.getIdToken(auth.currentUser);
   const r=await fetch("/api/assinatura",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+t},body:JSON.stringify({acao,...dados})});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||"falha"),{codigo:j.erro});return j}
