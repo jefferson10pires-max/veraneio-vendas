@@ -412,10 +412,9 @@ function boxAssinatura(){if(S.semVencimento)return "";
     <div class="row"><button class="btn btn-ghost btn-sm" type="button" id="cancAss">Cancelar assinatura</button></div></div>`;
   if(!vendeAssinatura())return "";
   if(S.assinante){const urg=S.atrasado||(S.diasParaVencer!==null&&S.diasParaVencer<=5);
-    return `<div class="box ${urg?"trava":""}"><h3>Sua assinatura</h3><p style="margin:0">${S.atrasado?`Venceu em <b>${dataBR(S.pagoAte)}</b>. Pague até <b>${dataBR(S.limite-1)}</b> para não travar o painel. Sem pagamento, sua vitrine sai do ar em <b>${dataBR(S.vitrineAte)}</b>.`:urg?`Vence em <b>${S.diasParaVencer<=0?"hoje":S.diasParaVencer===1?"1 dia":S.diasParaVencer+" dias"}</b> (${dataBR(S.pagoAte)}).`:`Paga até <b>${dataBR(S.pagoAte)}</b>.`}</p>${botoesPagar()}</div>`}
+    return `<div class="box ${urg?"trava":""}"><h3>Sua assinatura</h3><p style="margin:0">${S.atrasado?`Venceu em <b>${dataBR(S.pagoAte)}</b>. Pague até <b>${dataBR(S.limite-1)}</b> para não travar o painel.`:urg?`Vence em <b>${S.diasParaVencer<=0?"hoje":S.diasParaVencer===1?"1 dia":S.diasParaVencer+" dias"}</b> (${dataBR(S.pagoAte)}).`:`Paga até <b>${dataBR(S.pagoAte)}</b>.`}</p>${botoesPagar()}</div>`}
   if(S.vencido)return ""; /* a trava já mostra os botões */
-  const perto=S.fimAcesso!=null&&S.restaGratis!==null&&S.restaGratis<=7;
-  return `<div class="box ${perto?"trava":""}"><h3>Seja Assinante</h3>${S.fimAcesso!=null?`<p style="margin:0 0 6px">Seu acesso gratuito vai até <b>${dataBR(S.fimAcesso-1)}</b>. Depois disso o painel trava e, ${S.carencia===1?"1 dia":S.carencia+" dias"} depois (<b>${dataBR(S.vitrineAte)}</b>), sua vitrine sai do ar até você assinar.</p>`:""}<p class="hint" style="margin:0">Libere o cadastro das suas peças e continue editando a loja depois do período gratuito.</p>${botoesPagar()}</div>`}
+  return `<div class="box"><h3>Seja Assinante</h3><p class="hint" style="margin:0">Libere o cadastro das suas peças e continue editando a loja depois do período gratuito.</p>${botoesPagar()}</div>`}
 async function apiPag(acao,dados={}){const t=await A.getIdToken(auth.currentUser);
   const r=await fetch("/api/assinatura",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+t},body:JSON.stringify({acao,...dados})});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||"falha"),{codigo:j.erro});return j}
