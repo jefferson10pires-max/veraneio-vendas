@@ -405,6 +405,24 @@ test("R34 precos aceita 'juntos' (mapa) e recusa outro tipo", async () => {
   await assertFails(setDoc(doc(rev(), "precos/rev"), { margem: 100, juntos: ["y2"] }));
 });
 
+test("R35 fim do grátis por data (gratisAte): só o ADM marca; data futura libera mesmo após os dias; data passada trava", async () => {
+  const marca = (ate, diasAtras) => env.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), "planos/rev"), { plano: "gratuito", primeiroAcesso: Timestamp.fromMillis(Date.now() - diasAtras * dia), gratisAte: ate == null ? null : Timestamp.fromMillis(ate) });
+    await setDoc(doc(c.firestore(), "config/planos"), { diasGratis: 30 });
+  });
+  await marca(Date.now() + 10 * dia, 40); // passou dos 30 dias, mas o ADM deu até daqui a 10 dias
+  await assertSucceeds(setDoc(doc(rev(), "precos/rev"), { margem: 60 }));
+  await marca(Date.now() - 60000, 2); // dentro dos 30 dias, mas a data marcada já passou
+  await assertFails(setDoc(doc(rev(), "precos/rev"), { margem: 61 }));
+  await marca(null, 2); // sem data: volta a valer o prazo em dias
+  await assertSucceeds(setDoc(doc(rev(), "precos/rev"), { margem: 62 }));
+  // quem marca é o ADM; a revendedora não mexe
+  await assertFails(updateDoc(doc(rev(), "planos/rev"), { gratisAte: Timestamp.fromMillis(Date.now() + 999 * dia) }));
+  await assertSucceeds(setDoc(doc(adm(), "planos/rev"), { gratisAte: Timestamp.fromMillis(Date.now() + 30 * dia), mudadoEm: serverTimestamp() }, { merge: true }));
+  await assertFails(setDoc(doc(adm(), "planos/rev"), { gratisAte: "2027-01-01" }, { merge: true }));
+  await assertSucceeds(setDoc(doc(adm(), "planos/nova"), { plano: "gratuito", gratisAte: Timestamp.fromMillis(Date.now() + 30 * dia), mudadoEm: serverTimestamp() }, { merge: true }));
+});
+
 // --- R99: tudo que o app gravou nos testes do painel/ADM (e2e/escritas-gravadas.json, gerado por `npm test`)
 // é reproduzido aqui com as regras reais. Pega casos em que o app grava algo que as regras recusam.
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

@@ -1911,3 +1911,81 @@ test("AV1-N1 número no ícone de Pedidos soma avaliações pendentes, em qualqu
   await expect(aba(page, "Pedidos").locator(".dot")).toHaveText("1");
   expect(erros).toEqual([]);
 });
+
+test.describe("FG1 fim do período grátis (ADM)", () => {
+  const dia = 864e5;
+  const loja = (nome: string, status = "ativa") => ({ nome, slug: nome.toLowerCase().replace(/ /g, "-"), cor: "#043034", status });
+  const fimDia = (y: number, m: number, d: number) => new Date(y, m - 1, d, 23, 59, 59).getTime();
+  const sd = () => seed(10, {
+    "config/planos": { diasGratis: 30 },
+    "planos/u1": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - 5 * dia } },
+    "lojas/u2": loja("Loja Vencida"), "planos/u2": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - 40 * dia } },
+    "lojas/u3": loja("Loja Assinante"), "planos/u3": { plano: "assinante", pagoAte: null, origem: "manual" },
+    "lojas/u4": loja("Loja Pausada", "pausada"), "planos/u4": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - 5 * dia } },
+    "lojas/u5": loja("Loja Nova"),
+  });
+  test("FG1-H1 data para todas as ativas no gratuito (com as encerradas); assinante e pausada não mudam", async ({ page }) => {
+    const erros = await preparar(page, { seed: sd() });
+    await entrar(page, "adm@teste.com", "/adm");
+    await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click();
+    await page.getByRole("button", { name: "Fim do grátis (todas)" }).click();
+    await page.locator("#ftD").fill("2027-01-01");
+    await expect(page.locator("#ftN")).toContainText("3 lojas vão ficar com o grátis até 01/01/2027");
+    await page.locator("#ftEnc").uncheck();
+    await expect(page.locator("#ftN")).toContainText("2 lojas");
+    await page.locator("#ftEnc").check();
+    await page.getByRole("button", { name: "Aplicar" }).click();
+    await page.getByRole("button", { name: "Confirmar: 3 lojas até 01/01/2027" }).click();
+    await expect(page.locator("#toast")).toContainText("3 lojas com o grátis até 01/01/2027");
+    const d = await db(page), ms = (x: any) => x && (x.__ts ?? x);
+    for (const u of ["u1", "u2", "u5"]) expect(ms(d["planos/" + u].gratisAte)).toBe(fimDia(2027, 1, 1));
+    expect(d["planos/u5"].plano).toBe("gratuito");
+    expect(d["planos/u3"].gratisAte).toBeUndefined();
+    expect(d["planos/u4"].gratisAte).toBeUndefined();
+    await expect(page.locator(".rescard", { hasText: "Loja Vencida" })).toContainText("grátis até 01/01/2027");
+    await expect(page.locator(".rescard", { hasText: "Loja Vencida" }).locator(".pill.pl-gratuito")).toHaveText("Gratuito");
+    expect(erros).toEqual([]);
+  });
+  test("FG1-H2 prazo de uma loja: +dias, data no passado trava, voltar ao padrão", async ({ page }) => {
+    const erros = await preparar(page, { seed: sd() });
+    await entrar(page, "adm@teste.com", "/adm");
+    await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click();
+    await page.getByRole("button", { name: "Prazo grátis de Kailane Joias" }).click();
+    await expect(page.locator("#fgf")).toContainText("30 dias desde o 1º acesso");
+    await page.locator("#fgD").fill("2026-12-01");
+    await page.getByRole("button", { name: "+30 dias" }).click();
+    await expect(page.locator("#fgD")).toHaveValue("2026-12-31");
+    await page.getByRole("button", { name: "Salvar prazo" }).click();
+    await expect(page.locator("#toast")).toContainText("grátis até 31/12/2026");
+    let d = await db(page);
+    expect(d["planos/u1"].gratisAte.__ts ?? d["planos/u1"].gratisAte).toBe(fimDia(2026, 12, 31));
+    // diminuir para ontem: encerra
+    await page.getByRole("button", { name: "Prazo grátis de Kailane Joias" }).click();
+    const ontem = new Date(Date.now() - dia), v = `${ontem.getFullYear()}-${String(ontem.getMonth() + 1).padStart(2, "0")}-${String(ontem.getDate()).padStart(2, "0")}`;
+    await page.locator("#fgD").fill(v);
+    await page.getByRole("button", { name: "Salvar prazo" }).click();
+    await expect(page.locator(".rescard", { hasText: "Kailane Joias" }).locator(".pill.pl-gratuito")).toHaveText("Gratuito encerrado");
+    await page.getByRole("button", { name: "Prazo grátis de Kailane Joias" }).click();
+    await page.getByRole("button", { name: /Voltar ao padrão/ }).click();
+    await expect(page.locator("#toast")).toContainText("voltou ao padrão");
+    d = await db(page);
+    expect(d["planos/u1"].gratisAte).toBeNull();
+    await expect(page.locator(".rescard", { hasText: "Kailane Joias" })).toContainText("faltam 25");
+    expect(erros).toEqual([]);
+  });
+  test("FG1-H3 painel mostra a data e trava quando passa", async ({ page }) => {
+    const erros = await preparar(page, { seed: seed(10, { "config/planos": { diasGratis: 30 },
+      "planos/u1": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - 40 * dia }, gratisAte: { __ts: fimDia(2027, 1, 1) } } }) });
+    await entrar(page);
+    await expect(page.locator(".plano")).toContainText("Grátis até 01/01/2027");
+    await expect(page.locator("#nav .lk")).toHaveCount(0);
+    expect(erros).toEqual([]);
+  });
+  test("FG1-E1 data já passou: painel trava mesmo dentro dos dias do padrão", async ({ page }) => {
+    await preparar(page, { seed: seed(10, { "config/planos": { diasGratis: 30 },
+      "planos/u1": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - 2 * dia }, gratisAte: { __ts: Date.now() - 60000 } } }) });
+    await entrar(page);
+    await expect(page.locator(".plano")).toContainText("Período gratuito encerrado");
+    await expect(page.locator("#nav .lk").first()).toBeVisible();
+  });
+});

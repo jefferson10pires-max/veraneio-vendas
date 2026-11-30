@@ -269,7 +269,11 @@ export function situacaoPlano(p, cfg, agora = Date.now()) {
   const pagoAte = emMs(p.pagoAte), ini = emMs(p.primeiroAcesso);
   const limite = pagoAte == null ? null : pagoAte + tol * DIA_MS;
   const assinante = marcado && (limite == null || agora < limite);
-  const restaGratis = !assinante && dias > 0 && ini != null ? dias - Math.floor((agora - ini) / DIA_MS) : null;
+  // fim do grátis: data marcada pelo ADM (gratisAte) vale mais que o prazo em dias contado do 1º acesso
+  const gratisAte = emMs(p.gratisAte);
+  let restaGratis = null, vencidoG = false;
+  if (!assinante && gratisAte != null) { restaGratis = Math.ceil((gratisAte - agora) / DIA_MS); vencidoG = agora >= gratisAte; }
+  else if (!assinante && dias > 0 && ini != null) { restaGratis = dias - Math.floor((agora - ini) / DIA_MS); vencidoG = restaGratis <= 0; }
   return {
     assinante,
     expirou: marcado && !assinante,                       // assinatura venceu (passou da tolerância)
@@ -277,8 +281,8 @@ export function situacaoPlano(p, cfg, agora = Date.now()) {
     semVencimento: assinante && pagoAte == null,
     pagoAte, limite,
     diasParaVencer: pagoAte == null ? null : Math.ceil((pagoAte - agora) / DIA_MS),
-    restaGratis,
-    vencido: !assinante && restaGratis !== null && restaGratis <= 0, // painel travado
+    restaGratis, gratisAte,
+    vencido: vencidoG, // painel travado
     origem: marcado ? (p.origem || "manual") : null,
   };
 }

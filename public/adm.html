@@ -456,18 +456,19 @@ function tRes(){
   const q=norm(ui.q),l=LOJAS.filter(x=>(ui.st==="todas"||(ui.st==="vencido"?vencido(x.uid):ui.st==="assinante"||ui.st==="gratuito"?planoDe(x.uid)===ui.st:x.status===ui.st))&&(!q||norm(`${x.nome} ${x.resp} ${x.cidade} ${x.slug}`).includes(q)));
   $("main").innerHTML=`<div class="box"><div class="row" style="justify-content:space-between"><h2>Revendedoras</h2><button class="btn btn-brand btn-sm" type="button" id="nova">+ Nova</button></div>
     <div class="tools"><label class="sbox"><span class="sr">Buscar</span>${I.search}<input id="rq" type="search" placeholder="Loja, nome ou cidade" value="${esc(ui.q)}"></label>
-      <select id="rst" aria-label="Status"><option value="todas">Todas (${LOJAS.length})</option><option value="ativa" ${ui.st==="ativa"?"selected":""}>Ativas</option><option value="pausada" ${ui.st==="pausada"?"selected":""}>Pausadas</option><option value="assinante" ${ui.st==="assinante"?"selected":""}>Assinantes (${LOJAS.filter(x=>planoDe(x.uid)==="assinante").length})</option><option value="gratuito" ${ui.st==="gratuito"?"selected":""}>Gratuitas (${LOJAS.filter(x=>planoDe(x.uid)==="gratuito").length})</option>${DIAS_GRATIS?`<option value="vencido" ${ui.st==="vencido"?"selected":""}>Gratuito encerrado (${LOJAS.filter(x=>vencido(x.uid)).length})</option>`:""}</select></div>
-    <div class="row" style="align-items:center;gap:10px;margin-top:4px"><button class="btn btn-ghost btn-sm" type="button" id="pzAbre">Planos e cobrança</button>
+      <select id="rst" aria-label="Status"><option value="todas">Todas (${LOJAS.length})</option><option value="ativa" ${ui.st==="ativa"?"selected":""}>Ativas</option><option value="pausada" ${ui.st==="pausada"?"selected":""}>Pausadas</option><option value="assinante" ${ui.st==="assinante"?"selected":""}>Assinantes (${LOJAS.filter(x=>planoDe(x.uid)==="assinante").length})</option><option value="gratuito" ${ui.st==="gratuito"?"selected":""}>Gratuitas (${LOJAS.filter(x=>planoDe(x.uid)==="gratuito").length})</option>${DIAS_GRATIS||LOJAS.some(x=>sit(x.uid).gratisAte)?`<option value="vencido" ${ui.st==="vencido"?"selected":""}>Gratuito encerrado (${LOJAS.filter(x=>vencido(x.uid)).length})</option>`:""}</select></div>
+    <div class="row" style="align-items:center;gap:10px;margin-top:4px"><button class="btn btn-ghost btn-sm" type="button" id="pzAbre">Planos e cobrança</button><button class="btn btn-ghost btn-sm" type="button" id="fgAbre">Fim do grátis (todas)</button>
       <span class="hint">Grátis: ${DIAS_GRATIS?`${DIAS_GRATIS} dias`:"sem prazo"} · Assinatura: ${CFG_PL.valor?`${brl(CFG_PL.valor)}/mês no cartão · ${brl(CFG_PL.valorPix||CFG_PL.valor)} no Pix`:"valor não definido"}${CFG_PL.tolerancia?` · tolerância ${CFG_PL.tolerancia} dias`:""}</span></div>
     <div class="leads" id="rl">${l.length?l.map(resCard).join(""):`<p class="hint">Nenhuma revendedora encontrada.</p>`}</div>
     <span class="hint">Números dos últimos 30 dias. Pausar tira a loja do ar sem apagar nada.</span></div>`;
   $("nova").onclick=formNova;
   $("rq").oninput=e=>{ui.q=e.target.value;const p=e.target.selectionStart;tRes();$("rq").focus();$("rq").setSelectionRange(p,p)};
   $("rst").onchange=e=>{ui.st=e.target.value;tRes()};
-  $("pzAbre").onclick=formPlanos;
-  $("rl").onclick=async e=>{const b=e.target.closest("[data-st],[data-cp],[data-lk],[data-pl]");if(!b)return;
-    const lj=LOJAS.find(x=>x.uid===(b.dataset.st||b.dataset.cp||b.dataset.lk||b.dataset.pl));
-    if(b.dataset.pl){if(planoDe(lj.uid)==="assinante")formGratuito(lj);else formAssinante(lj)}
+  $("pzAbre").onclick=formPlanos;$("fgAbre").onclick=formFimGratisTodas;
+  $("rl").onclick=async e=>{const b=e.target.closest("[data-st],[data-cp],[data-lk],[data-pl],[data-fg]");if(!b)return;
+    const lj=LOJAS.find(x=>x.uid===(b.dataset.st||b.dataset.cp||b.dataset.lk||b.dataset.pl||b.dataset.fg));
+    if(b.dataset.fg)formFimGratis(lj);
+    else if(b.dataset.pl){if(planoDe(lj.uid)==="assinante")formGratuito(lj);else formAssinante(lj)}
     else if(b.dataset.st){const nv=lj.status==="ativa"?"pausada":"ativa";try{await updateDoc(doc(db,"lojas",lj.uid),{status:nv});lj.status=nv;tRes();toast(nv==="ativa"?"Loja reativada":"Loja pausada")}catch(err){toast("Não foi possível mudar o status.")}}
     else if(b.dataset.cp){try{await navigator.clipboard.writeText(`${location.origin}/${lj.slug}`);toast("Link da loja copiado")}catch(err){toast(`${location.origin}/${lj.slug}`)}}
     else{const em=(CONTAS[lj.uid]||{}).email;if(!em){toast("E-mail da revendedora não encontrado.");return}
@@ -478,10 +479,11 @@ function resCard(l){const a=ag(l.uid);return `<div class="rescard">
     <div style="flex:1;min-width:0"><b>${esc(l.nome)}</b><span class="hint">${esc([l.resp,l.cidade].filter(Boolean).join(" · "))}</span></div><span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="pill ${esc(l.status)}">${l.status==="ativa"?"Ativa":"Pausada"}</span>${pillPlano(l.uid)}</span></div>
   <div class="mini"><div><b class="num">${int(a.acessos)}</b><span>Acessos</span></div><div><b class="num">${a.pedidos}</b><span>Pedidos</span></div><div><b class="num">${a.aband}</b><span>Abandon.</span></div><div><b class="num">${a.valor>=1000?"R$ "+(a.valor/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":brl(Math.round(a.valor)).replace(",00","")}</b><span>Vendas</span></div></div>
   ${linhaAssinatura(l.uid)}
-  <div class="hint">${(PLANOS[l.uid]||{}).primeiroAcesso?`1º acesso em ${dataBR(PLANOS[l.uid].primeiroAcesso)}${planoDe(l.uid)==="gratuito"?` (${diasDesde(PLANOS[l.uid].primeiroAcesso)} dias${resta(l.uid)===null?"":resta(l.uid)>0?` · faltam ${resta(l.uid)}`:resta(l.uid)===0?" · encerrou hoje":` · encerrou há ${-resta(l.uid)}`})`:""}`:"Ainda não acessou o painel"} · ${ultimoTxt(l.ultimoAcesso)} · /${esc(l.slug)}</div>
+  <div class="hint">${(PLANOS[l.uid]||{}).primeiroAcesso?`1º acesso em ${dataBR(PLANOS[l.uid].primeiroAcesso)}${planoDe(l.uid)==="gratuito"&&!sit(l.uid).gratisAte?` (${diasDesde(PLANOS[l.uid].primeiroAcesso)} dias${resta(l.uid)===null?"":resta(l.uid)>0?` · faltam ${resta(l.uid)}`:resta(l.uid)===0?" · encerrou hoje":` · encerrou há ${-resta(l.uid)}`})`:""}`:"Ainda não acessou o painel"}${txtFimGratis(l.uid)} · ${ultimoTxt(l.ultimoAcesso)} · /${esc(l.slug)}</div>
   <div class="row"><a class="btn btn-ghost btn-sm" href="/${esc(l.slug)}" target="_blank" rel="noopener">Ver loja</a><button class="btn btn-ghost btn-sm" type="button" data-cp="${esc(l.uid)}">${I.copy}Link</button>
     <button class="btn btn-ghost btn-sm" type="button" data-lk="${esc(l.uid)}">Acesso</button><button class="btn btn-ghost btn-sm" type="button" data-st="${esc(l.uid)}">${l.status==="ativa"?"Pausar":"Reativar"}</button>
     <button class="btn btn-ghost btn-sm" type="button" data-pl="${esc(l.uid)}">${planoDe(l.uid)==="assinante"?"Voltar para gratuito":"Tornar assinante"}</button>
+    ${planoDe(l.uid)==="gratuito"?`<button class="btn btn-ghost btn-sm" type="button" data-fg="${esc(l.uid)}" aria-label="Prazo grátis de ${esc(l.nome)}">Prazo grátis</button>`:""}
     ${l.whats?`<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum(l.whats)}" target="_blank" rel="noopener" aria-label="WhatsApp">${I.chat}</a>`:""}</div></div>`}
 
 /* ---------- plano / assinatura de cada revendedora ---------- */
@@ -529,6 +531,53 @@ function formGratuito(lj){const temCartao=cartaoAtivo(lj.uid);
       PLANOS[lj.uid]={...(PLANOS[lj.uid]||{}),plano:"gratuito",pagoAte:null,origem:null}}
     catch(err){console.error(err);$("gfE").textContent="Não foi possível mudar o plano.";$("gfOk").disabled=false;return}
     fechar();tRes();if(await republicarPlano(lj,false))toast(`${lj.nome} voltou para o acesso gratuito (peças próprias saíram da loja)`)};
+}
+/* ---------- fim do período gratuito ----------
+   planos/{uid}.gratisAte = data em que o grátis acaba (vale mais que o prazo em dias do 1º acesso).
+   Guardada como 23:59:59 do dia escolhido: "até 01/01/2027" = ela usa o dia 01/01 inteiro. */
+const fimDoDia=v=>{const d=v?new Date(v+"T23:59:59"):null;return d&&!isNaN(d)?d:null};
+const ymd=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
+function txtFimGratis(uid){const s=sit(uid);if(!s.gratisAte||planoDe(uid)!=="gratuito")return "";
+  return ` · <b>grátis até ${dataBR(s.gratisAte)}</b>${s.vencido?" (encerrado)":s.restaGratis===1?" (falta 1 dia)":` (faltam ${s.restaGratis} dias)`}`}
+function fimPadrao(uid){const p=PLANOS[uid]||{},ini=C.emMs(p.primeiroAcesso);return DIAS_GRATIS&&ini!=null?ini+DIAS_GRATIS*86400000:null}
+async function gravarFimGratis(uid,d){const r=doc(db,"planos",uid),dado={gratisAte:d?Timestamp.fromDate(d):null,mudadoEm:serverTimestamp()};
+  if(!PLANOS[uid]||!PLANOS[uid].plano)dado.plano="gratuito";
+  await setDoc(r,dado,{merge:true});PLANOS[uid]={...(PLANOS[uid]||{}),...(dado.plano?{plano:"gratuito"}:{}),gratisAte:dado.gratisAte}}
+function formFimGratis(lj){const s=sit(lj.uid),pad=fimPadrao(lj.uid),atual=s.gratisAte||pad;
+  abrir(`${head("Prazo grátis")}<form class="px" id="fgf" novalidate style="display:flex;flex-direction:column;gap:12px;padding-bottom:18px">
+    <p style="margin:0"><b>${esc(lj.nome)}</b> ${s.gratisAte?`tem o grátis até <b>${dataBR(s.gratisAte)}</b>.`:pad?`tem o grátis até <b>${dataBR(pad)}</b> (${DIAS_GRATIS} dias desde o 1º acesso).`:DIAS_GRATIS?"ainda não acessou o painel; o prazo começa no 1º acesso.":"está sem prazo no grátis."}</p>
+    <div class="field"><label for="fgD">Grátis até (último dia)</label><input id="fgD" type="date" value="${atual?ymd(atual):""}" style="max-width:200px"></div>
+    <div class="row" style="gap:6px">${[7,15,30].map(n=>`<button class="btn btn-ghost btn-sm" type="button" data-mais="${n}">+${n} dias</button>`).join("")}</div>
+    <span class="hint">Pode aumentar ou diminuir. Se a data já passou, o painel dela trava (a loja continua no ar).</span>
+    <span class="hint" id="fgE" role="alert"></span>
+    <button class="btn btn-brand" type="submit" id="fgOk">Salvar prazo</button>
+    ${s.gratisAte?`<button class="btn btn-ghost" type="button" id="fgPad">${DIAS_GRATIS?`Voltar ao padrão (${DIAS_GRATIS} dias desde o 1º acesso)`:"Tirar a data (sem prazo)"}</button>`:""}</form>`);
+  $("fgf").onclick=e=>{const b=e.target.closest("[data-mais]");if(!b)return;const base=Math.max(fimDoDia($("fgD").value)?.getTime()||0,Date.now());$("fgD").value=ymd(base+Number(b.dataset.mais)*86400000)};
+  const salvar=async(d,msg)=>{$("fgOk").disabled=true;
+    try{await gravarFimGratis(lj.uid,d)}catch(err){console.error(err);$("fgE").textContent="Não foi possível salvar.";$("fgOk").disabled=false;return}
+    fechar();tRes();toast(msg)};
+  $("fgf").onsubmit=e=>{e.preventDefault();const d=fimDoDia($("fgD").value);if(!d){$("fgE").textContent="Escolha a data.";return}salvar(d,`${lj.nome}: grátis até ${d.toLocaleDateString("pt-BR")}`)};
+  const pb=$("fgPad");if(pb)pb.onclick=()=>salvar(null,`${lj.nome}: prazo grátis voltou ao padrão`);
+}
+function formFimGratisTodas(){
+  const alvo=LOJAS.filter(l=>l.status==="ativa"&&planoDe(l.uid)==="gratuito"),enc=alvo.filter(l=>vencido(l.uid)).length;
+  abrir(`${head("Fim do grátis para todas")}<form class="px" id="ftf" novalidate style="display:flex;flex-direction:column;gap:12px;padding-bottom:18px">
+    <p style="margin:0">Marca a mesma data de fim do grátis em <b>todas as lojas ativas no plano gratuito</b>. Assinantes e lojas pausadas não mudam.</p>
+    <div class="field"><label for="ftD">Grátis até (último dia)</label><input id="ftD" type="date" style="max-width:200px"></div>
+    ${enc?`<label class="row" style="gap:8px"><input type="checkbox" id="ftEnc" checked> Incluir as ${enc} que já estavam com o grátis encerrado (elas voltam a usar o painel)</label>`:""}
+    <p class="hint" id="ftN" style="margin:0"></p>
+    <span class="hint" id="ftE" role="alert"></span>
+    <button class="btn btn-brand" type="submit" id="ftOk">Aplicar</button></form>`);
+  const lista=()=>alvo.filter(l=>!$("ftEnc")||$("ftEnc").checked||!vencido(l.uid));
+  const conta=()=>{const n=lista().length;$("ftN").textContent=`${n} ${n===1?"loja":"lojas"} vão ficar com o grátis até ${fimDoDia($("ftD").value)?.toLocaleDateString("pt-BR")||"a data escolhida"}. Novas revendedoras continuam com ${DIAS_GRATIS?`${DIAS_GRATIS} dias desde o 1º acesso`:"o grátis sem prazo"}.`};
+  conta();$("ftD").oninput=conta;if($("ftEnc"))$("ftEnc").onchange=conta;
+  $("ftf").onsubmit=async e=>{e.preventDefault();const d=fimDoDia($("ftD").value),E=$("ftE");if(!d){E.textContent="Escolha a data.";return}
+    const l=lista();if(!l.length){E.textContent="Nenhuma loja para mudar.";return}
+    const b=$("ftOk");if(b.dataset.arm!=="1"){b.dataset.arm="1";b.textContent=`Confirmar: ${l.length} ${l.length===1?"loja":"lojas"} até ${d.toLocaleDateString("pt-BR")}`;return}
+    b.disabled=true;let ok=0,falha=0;
+    for(let i=0;i<l.length;i+=10){const r=await Promise.allSettled(l.slice(i,i+10).map(x=>gravarFimGratis(x.uid,d)));r.forEach(x=>x.status==="fulfilled"?ok++:falha++);b.textContent=`Salvando… ${ok+falha}/${l.length}`}
+    if(falha){E.textContent=`${ok} lojas mudadas, ${falha} falharam. Toque em Aplicar de novo para tentar as que faltaram.`;b.disabled=false;b.dataset.arm="";b.textContent="Aplicar";tRes();return}
+    fechar();tRes();toast(`${ok} lojas com o grátis até ${d.toLocaleDateString("pt-BR")}`)};
 }
 function formPlanos(){const c=CFG_PL,n=v=>v?String(v).replace(".",","):"";
   abrir(`${head("Planos e cobrança")}<form class="px" id="pzf" novalidate style="display:flex;flex-direction:column;gap:12px;padding-bottom:18px">

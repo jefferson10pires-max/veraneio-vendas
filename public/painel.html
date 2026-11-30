@@ -474,7 +474,7 @@ function seloPlano(){if(PLANO==="assinante")return `<span class="plano assinante
   if(S.expirou)return `<span class="plano vencido" aria-label="Seu acesso ao app">Assinatura vencida</span>`;
   if(PLANO_RESTA===null)return `<span class="plano gratuito" aria-label="Seu acesso ao app">Acesso gratuito</span>`;
   if(PLANO_RESTA<=0)return `<span class="plano vencido" aria-label="Seu acesso ao app">Período gratuito encerrado</span>`;
-  return `<span class="plano gratuito" aria-label="Seu acesso ao app">Acesso gratuito · ${PLANO_RESTA===1?"falta 1 dia":`faltam ${PLANO_RESTA} dias`}</span>`}
+  return `<span class="plano gratuito" aria-label="Seu acesso ao app">${S.gratisAte?`Grátis até ${new Date(S.gratisAte).toLocaleDateString("pt-BR")} · `:"Acesso gratuito · "}${PLANO_RESTA===1?"falta 1 dia":`faltam ${PLANO_RESTA} dias`}</span>`}
 let RAS={loja:false,precos:false,banners:false,mudou:false},filaRas=Promise.resolve(),pubAndando=false;
 const rasRef=n=>doc(db,"rascunhos",U.uid,"docs",n);
 const temRascunho=()=>RAS.loja||RAS.precos||RAS.banners||RAS.mudou;

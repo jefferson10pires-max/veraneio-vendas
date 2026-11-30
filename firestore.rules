@@ -54,10 +54,13 @@ service cloud.firestore {
     function vencido(uid) {
       let p = /databases/$(database)/documents/planos/$(uid);
       let c = /databases/$(database)/documents/config/planos;
-      return exists(p) && !assinante(uid)
-        && get(p).data.get('primeiroAcesso', null) is timestamp
-        && exists(c) && get(c).data.get('diasGratis', 0) is int && get(c).data.get('diasGratis', 0) > 0
-        && request.time >= get(p).data.primeiroAcesso + duration.value(get(c).data.diasGratis, 'd');
+      // com data marcada pelo ADM (gratisAte), vale a data; sem ela, o prazo em dias desde o 1º acesso
+      return exists(p) && !assinante(uid) && (
+        (get(p).data.get('gratisAte', null) is timestamp && request.time >= get(p).data.gratisAte)
+        || (!(get(p).data.get('gratisAte', null) is timestamp)
+          && get(p).data.get('primeiroAcesso', null) is timestamp
+          && exists(c) && get(c).data.get('diasGratis', 0) is int && get(c).data.get('diasGratis', 0) > 0
+          && request.time >= get(p).data.primeiroAcesso + duration.value(get(c).data.diasGratis, 'd')));
     }
     // pode mudar a loja: ADM sempre; a dona enquanto o período gratuito não venceu (ou é assinante)
     function edita(uid) { return isAdmin() || (isLoja(uid) && !vencido(uid)); }
@@ -161,8 +164,9 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['primeiroAcesso'])
         && request.resource.data.primeiroAcesso == request.time;
       allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['plano', 'primeiroAcesso', 'mudadoEm', 'pagoAte', 'origem'])
+        && request.resource.data.keys().hasOnly(['plano', 'primeiroAcesso', 'mudadoEm', 'pagoAte', 'origem', 'gratisAte'])
         && request.resource.data.plano in ['gratuito', 'assinante']
+        && (request.resource.data.get('gratisAte', null) == null || request.resource.data.gratisAte is timestamp)
         && (request.resource.data.get('pagoAte', null) == null || request.resource.data.pagoAte is timestamp)
         && (request.resource.data.get('origem', null) == null || request.resource.data.origem in ['manual', 'cartao', 'pix']);
       allow delete: if isAdmin();
