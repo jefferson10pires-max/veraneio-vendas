@@ -29,7 +29,33 @@ const partes = (arr) => { const out = []; for (let i = 0; i < arr.length; i += P
 /** lê o catálogo de atacado (todas as partes) */
 export async function lerAtacado(F, db) {
   const s = await F.getDocs(F.collection(db, "atacado"));
-  return s.docs.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })).flatMap((d) => d.data().itens || []);
+  return s.docs.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })).flatMap((d) => d.data().itens || [])
+    .map((p) => { const c = categoriaCerta(p.nome, p.cat); return c === p.cat ? p : { ...p, cat: c }; });
+}
+
+/* ---------- categoria da peça ----------
+ * Na Yampi a mesma peça fica em várias categorias, e algumas são genéricas ("Semi joias OURO", "Ofertas"…);
+ * a sincronização pegava a primeira que aparecia, então argolas caíam em "Semi joias OURO" e conjuntos em "Colares".
+ * Regra: categorias especiais (Personalizados, Peças Masculinas, Kits, Porta Joias…) ficam como estão;
+ * nas outras vale o tipo da peça pelo nome (a 1ª palavra de tipo que aparece: "Conjunto colar + brinco" = Conjuntos). */
+const TIPOS = [
+  [/\bconjuntos?\b/, "Conjuntos"], [/\bkits?\b/, "Kits"], [/\bpiercings?\b/, "Piercing"],
+  [/\b(argolas?|brincos?|ear ?cuffs?|ear ?hooks?)\b/, "Brincos"], [/\b(colar|colares|chokers?|gargantilhas?|correntes?)\b/, "Colares"],
+  [/\b(anel|aneis)\b/, "Anéis"], [/\bbraceletes?\b/, "Bracelete"], [/\bpulseiras?\b/, "Pulseiras"],
+  [/\btornozeleiras?\b/, "Tornozeleiras"], [/\bberloques?\b/, "Berloques"],
+];
+const CAT_TIPO = new Set(TIPOS.map((t) => t[1]).concat(["Pingentes"]));
+const CAT_GENERICA = /^(semi ?joias ouro|semi-joias-ouro|pecas para iniciantes|ofertas|novidades|lancamentos|mais vendidos|outras?)?$/;
+const semAcento = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+export function categoriaCerta(nome, cat) {
+  cat = String(cat || "").trim();
+  const c = semAcento(cat);
+  if (!CAT_GENERICA.test(c) && !CAT_TIPO.has(cat)) return cat; // especial: Personalizados, Peças Masculinas…
+  const n = semAcento(nome);
+  let melhor = null, pos = Infinity;
+  for (const [re, nomeCat] of TIPOS) { const m = re.exec(n); if (m && m.index < pos) { pos = m.index; melhor = nomeCat; } }
+  if (melhor) return melhor;
+  return cat || "Outras";
 }
 
 /** grava o catálogo de atacado em partes e apaga partes antigas (só ADM) */
@@ -203,7 +229,7 @@ function mapear(p, catNome) {
   const cats = lista(p.categories).map((c) => c.name).filter((n) => !/^(novidades|ofertas|lan[çc]amentos|mais vendidos)$/i.test(String(n).trim()));
   return {
     yampiId: String(p.id), slug: p.slug || "", nome: String(p.name || "").trim(),
-    cat: catNome || cats[0] || "", preco: Math.round(preco * 100) / 100, precoCheio: Math.round(cheio * 100) / 100,
+    cat: categoriaCerta(p.name, catNome || cats[0] || ""), preco: Math.round(preco * 100) / 100, precoCheio: Math.round(cheio * 100) / 100,
     emPromocao: cheio - preco > 0.004, fotos,
     desc: semHtml(p.description), banhoSugerido: banho(`${p.name} ${cats.join(" ")}`),
     bloqueado: !!p.blocked_sale || (!!p.has_variations && skus.length > 1 && !variacao),

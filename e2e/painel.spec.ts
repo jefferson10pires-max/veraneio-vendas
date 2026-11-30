@@ -2048,3 +2048,24 @@ test.describe("VT1 vitrine sai do ar dias depois do vencimento", () => {
     expect((await db(page))["config/planos"]).toMatchObject({ diasGratis: 30, carenciaVitrine: 7 });
   });
 });
+
+test.describe("CT1 categorias certas", () => {
+  test("CT1-H1 argola em 'Semi joias OURO' vai para Brincos, conjunto em Colares vai para Conjuntos; especiais ficam", async ({ page }) => {
+    const itens = [
+      { id: "a1", nome: "Argola Lisa Ouro OB06", cat: "Semi joias OURO" }, { id: "a2", nome: "Conjunto Borboleta C347", cat: "Colares" },
+      { id: "a3", nome: "Piercing Fake Bolinhas PI08", cat: "Brincos" }, { id: "a4", nome: "Pulseira Masculina Elos P172", cat: "Peças Masculinas" },
+      { id: "a5", nome: "Chaveiro Com sua LOGO", cat: "" }, { id: "a6", nome: "Bracelete Nó BR01", cat: "Pulseiras" },
+    ].map((p) => ({ ...p, banho: "Ouro 18k", desc: "", fotos: [FOTO], novo: false, ordem: 999, preco: 30 }));
+    const s = seed(0, { "atacado/p0": { itens } });
+    const erros = await preparar(page, { seed: s });
+    await entrar(page);
+    await aba(page, "Peças").click();
+    const opts = await page.locator("#pcat option").allTextContents();
+    expect(opts).toEqual(["Todas as categorias", "Bracelete", "Brincos", "Conjuntos", "Outras", "Peças Masculinas", "Piercing"]);
+    await page.locator("[data-pe]").first().check();
+    await publicar(page);
+    const d = await db(page), cat = Object.fromEntries(d["catalogos/u1/partes/p0"].itens.map((x: any) => [x.id, x.cat]));
+    expect(cat).toEqual({ a1: "Brincos", a2: "Conjuntos", a3: "Piercing", a4: "Peças Masculinas", a5: "Outras", a6: "Bracelete" });
+    expect(erros).toEqual([]);
+  });
+});

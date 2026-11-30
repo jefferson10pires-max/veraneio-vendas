@@ -488,7 +488,11 @@ function barraInfo(){
 function instOf(v){const n=Number(L.parcelas)||1;return n>1?`${n}x de ${brl(v/n)} sem juros`:`1x de ${brl(v)}`}
 
 /* ---------- página ---------- */
-const cats=()=>[...new Set(ITENS.map(p=>p.cat).filter(c=>c&&!/^(novidades|lan[çc]amentos|ofertas)$/i.test(c.trim())))];
+/* abas de categoria: as principais numa ordem fixa, depois as outras pela quantidade de peças */
+const ORDEM_CATS=["Brincos","Colares","Anéis","Pulseiras","Conjuntos","Berloques","Pingentes","Bracelete","Tornozeleiras","Piercing"];
+const cats=()=>{const n=new Map();for(const p of ITENS){const c=String(p.cat||"").trim();if(c&&!/^(novidades|lan[çc]amentos|ofertas)$/i.test(c))n.set(c,(n.get(c)||0)+1)}
+  const pos=c=>{const i=ORDEM_CATS.indexOf(c);return i<0?99:i};
+  return [...n.keys()].sort((a,b)=>pos(a)-pos(b)||n.get(b)-n.get(a)||a.localeCompare(b,"pt"))};
 function render(){
   $("announce").textContent=L.aviso||"";$("annBox").hidden=!L.aviso;
   $("homeLink").innerHTML=logoHTML();$("fLogo").innerHTML=logoHTML();
@@ -547,7 +551,7 @@ function ordenar(l){const s=ui.sort;return l.sort((a,b)=>s==="asc"?a.preco-b.pre
 function filtrada(){
   let l=ITENS.slice();
   if(ui.cat==="Pronta entrega")l=l.filter(p=>p.pronta);
-  else if(ui.cat==="Novidades")l=l.filter(p=>p.novo||/^novidades$/i.test(p.cat||""));else if(ui.cat!=="Todas")l=l.filter(p=>p.cat===ui.cat);
+  else if(ui.cat==="Novidades")l=l.filter(p=>p.novo||/^novidades$/i.test(p.cat||""));else if(ui.cat!=="Todas")l=l.filter(p=>String(p.cat||"").trim()===ui.cat);
   if(ui.q){const q=norm(ui.q);l=l.filter(p=>norm(`${p.nome} ${p.cat} ${p.banho}`).includes(q))}
   return ordenar(l);
 }

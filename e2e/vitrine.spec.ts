@@ -545,3 +545,13 @@ test.describe("AV avaliações na loja", () => {
     expect(erros).toEqual([]);
   });
 });
+
+test("CT-V1 abas de categoria em ordem fixa (Brincos, Colares, Anéis, Pulseiras…) e filtro certo", async ({ page }) => {
+  const it = [["Tornozeleira T1", "Tornozeleiras"], ["Anel A1", "Anéis"], ["Colar C1", "Colares"], ["Kit K1", "Kits"], ["Brinco B1", "Brincos"], ["Brinco B2", "Brincos "], ["Pulseira P1", "Pulseiras"]]
+    .map(([nome, cat], i) => ({ id: "t" + i, nome, cat, preco: 10, fotos: [FOTO_OK] }));
+  await abrir(page, it as any);
+  const abas = await page.locator("#dnav [data-cat]").evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.cat));
+  expect(abas).toEqual(["Todas", "Pronta entrega", "Brincos", "Colares", "Anéis", "Pulseiras", "Tornozeleiras", "Kits"]);
+  await page.locator('#dnav [data-cat="Brincos"]').evaluate((b) => (b as HTMLElement).click());
+  await expect(page.locator("#grid .card")).toHaveCount(2);
+});
