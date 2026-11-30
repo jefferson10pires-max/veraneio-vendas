@@ -407,8 +407,9 @@ test("R34 precos aceita 'juntos' (mapa) e recusa outro tipo", async () => {
 
 test("R35 fim do grátis por data (gratisAte): só o ADM marca; data futura libera mesmo após os dias; data passada trava", async () => {
   const marca = (ate, diasAtras) => env.withSecurityRulesDisabled(async (c) => {
-    await setDoc(doc(c.firestore(), "planos/rev"), { plano: "gratuito", primeiroAcesso: Timestamp.fromMillis(Date.now() - diasAtras * dia), gratisAte: ate == null ? null : Timestamp.fromMillis(ate) });
-    await setDoc(doc(c.firestore(), "config/planos"), { diasGratis: 30 });
+    const db = c.firestore(); // uma vez só por contexto
+    await setDoc(doc(db, "planos/rev"), { plano: "gratuito", primeiroAcesso: Timestamp.fromMillis(Date.now() - diasAtras * dia), gratisAte: ate == null ? null : Timestamp.fromMillis(ate) });
+    await setDoc(doc(db, "config/planos"), { diasGratis: 30 });
   });
   await marca(Date.now() + 10 * dia, 40); // passou dos 30 dias, mas o ADM deu até daqui a 10 dias
   await assertSucceeds(setDoc(doc(rev(), "precos/rev"), { margem: 60 }));
