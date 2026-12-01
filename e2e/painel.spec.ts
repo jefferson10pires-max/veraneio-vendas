@@ -1019,7 +1019,7 @@ test.describe("PE1 pronta entrega da revendedora não some quando a peça sai da
     await entrar(page, "adm@teste.com", "/adm");
     await expect.poll(async () => (await db(page))["produtos/y3"]?.ativo, { timeout: 20000 }).toBe(false);
     await expect.poll(async () => itensDe(await db(page), "u2").some((x: any) => x.id === "y3"), { timeout: 20000 }).toBe(false);
-    expect(itensDe(await db(page), "u1").find((x: any) => x.id === "y3")).toMatchObject({ pronta: true });
+    await expect.poll(async () => itensDe(await db(page), "u1").find((x: any) => x.id === "y3")?.pronta, { timeout: 20000 }).toBe(true);
     expect(erros).toEqual([]);
   });
 });
