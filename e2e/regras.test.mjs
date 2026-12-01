@@ -458,6 +458,19 @@ test("R36 vitrine sai do ar 'carência' dias depois do vencimento; volta quando 
   await assertFails(setDoc(doc(adm(), "config/planos"), { carenciaVitrine: 99 }, { merge: true }));
 });
 
+test("R37 vendas manuais: só a dona lê e grava, no formato certo", async () => {
+  const v = (x = {}) => ({ data: Timestamp.now(), cliente: "Ana", tel: "", itens: [{ id: "y1", nome: "Anel", q: 1, preco: 50 }], subtotal: 50, desconto: 0, total: 50, pagamento: "pix", origem: "whatsapp", obs: "", criadoEm: serverTimestamp(), em: serverTimestamp(), ...x });
+  await assertSucceeds(setDoc(doc(rev(), "lojas/rev/vendas/v1"), v()));
+  await assertSucceeds(getDoc(doc(rev(), "lojas/rev/vendas/v1")));
+  await assertSucceeds(setDoc(doc(rev(), "lojas/rev/vendas/v1"), { total: 45, desconto: 5, em: serverTimestamp() }, { merge: true }));
+  for (const ruim of [{ total: 0 }, { total: 2000000 }, { pagamento: "boleto" }, { origem: "loja" }, { itens: [] }, { data: "hoje" }, { obs: "x".repeat(501) }, { extra: 1 }, { desconto: -1 }])
+    await assertFails(setDoc(doc(rev(), "lojas/rev/vendas/v2"), v(ruim)));
+  await assertFails(getDoc(doc(estranho(), "lojas/rev/vendas/v1")));
+  await assertFails(getDoc(doc(visitante(), "lojas/rev/vendas/v1")));
+  await assertFails(setDoc(doc(env.authenticatedContext("outra").firestore(), "lojas/rev/vendas/v3"), v()));
+  await assertSucceeds(deleteDoc(doc(rev(), "lojas/rev/vendas/v1")));
+});
+
 // --- R99: tudo que o app gravou nos testes do painel/ADM (e2e/escritas-gravadas.json, gerado por `npm test`)
 // é reproduzido aqui com as regras reais. Pega casos em que o app grava algo que as regras recusam.
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

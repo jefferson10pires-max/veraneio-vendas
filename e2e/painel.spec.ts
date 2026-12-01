@@ -2075,3 +2075,114 @@ test.describe("CT1 categorias certas", () => {
     expect(erros).toEqual([]);
   });
 });
+
+test.describe("VD1 aba Vendas", () => {
+  const dia = 864e5, agora = Date.now();
+  const dk = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const lead = (id: string, x: any) => ({ [`lojas/u1/leads/${id}`]: { nome: "Cliente " + id, tel: "(22) 99999-0000", uid: "u1", ...x } });
+  const sd = () => seed(10, {
+    ...lead("L1", { status: "enviado", venda: "vendido", ts: { __ts: agora - dia }, itens: [{ id: "y2", nome: "Peça 2", q: 1, preco: 50 }], total: 50 }),
+    ...lead("L2", { status: "recuperado", ts: { __ts: agora - 2 * dia }, itens: [{ id: "y3", nome: "Peça 3", q: 2, preco: 30 }], total: 60 }),
+    ...lead("L3", { status: "enviado", ts: { __ts: agora - dia }, itens: [{ id: "y5", nome: "Peça 5", q: 1, preco: 99 }], total: 99 }),
+    ...lead("L4", { status: "enviado", venda: "nao", ts: { __ts: agora - dia }, itens: [{ id: "y6", nome: "Peça 6", q: 1, preco: 70 }], total: 70 }),
+    ...lead("L5", { status: "abandonado", ts: { __ts: agora - dia }, itens: [{ id: "y6", nome: "Peça 6", q: 1, preco: 40 }], total: 40 }),
+    ...lead("L6", { status: "enviado", venda: "vendido", ts: { __ts: agora - 10 * dia }, itens: [{ id: "y5", nome: "Peça 5", q: 1, preco: 100 }], total: 100 }),
+    "lojas/u1/vendas/V1": { data: { __ts: agora - 3 * dia }, cliente: "Ana", tel: "", itens: [{ id: "y4", nome: "Peça 4", q: 1, preco: 100 }], subtotal: 100, desconto: 10, total: 90, pagamento: "pix", origem: "whatsapp", obs: "" },
+    "lojas/u1/vendas/V2": { data: { __ts: agora - 3 * dia }, cliente: "", tel: "", itens: [{ id: "", nome: "Brinco avulso", q: 1, preco: 40 }], subtotal: 40, desconto: 0, total: 40, pagamento: "dinheiro", origem: "presencial", obs: "" },
+    [`lojas/u1/dias/${dk(agora)}`]: { data: dk(agora), uid: "u1", visitas: 10, views: { y7: 5, y2: 4 } },
+    [`lojas/u1/dias/${dk(agora - dia)}`]: { data: dk(agora - dia), uid: "u1", visitas: 30 },
+  });
+  test("VD1-H1 7 dias: faturamento só do confirmado, lucro, conversão, listas e comparação", async ({ page }) => {
+    const erros = await preparar(page, { seed: sd() });
+    await entrar(page);
+    await aba(page, "Vendas").click();
+    await expect(page.locator("#kFat")).toHaveText("R$ 240,00");
+    const box = page.locator(".box").first();
+    await expect(box).toContainText("↑ 140% vs. os 7 dias anteriores");
+    await expect(page.locator("#kN")).toHaveText("4");
+    await expect(box).toContainText("R$ 60,00"); // ticket
+    await expect(page.locator("#kLuc")).toHaveText("R$ 108,00");
+    await expect(box).toContainText("40 visitas → 4 pedidos → 2 vendas");
+    await expect(box).toContainText("5%");
+    await expect(page.locator(".box", { hasText: "Muito vistas, sem venda" })).toContainText("Peça 7");
+    await expect(page.locator(".box", { hasText: "Muito vistas, sem venda" })).not.toContainText("Peça 2");
+    const orig = page.locator(".box", { hasText: "Vendas por origem" });
+    await expect(orig).toContainText("Loja2 · R$ 110,00");
+    await expect(orig).toContainText("WhatsApp1 · R$ 90,00");
+    await expect(orig).toContainText("Presencial1 · R$ 40,00");
+    await expect(page.locator(".box", { hasText: "Carrinhos abandonados" })).toContainText("Recuperados1R$ 60,00");
+    await expect(page.locator(".box", { hasText: "Peças mais vendidas" })).toContainText("Peça 32 un · R$ 60,00");
+    await expect(page.locator(".vchart svg rect")).toHaveCount(7);
+    // mês passado / hoje mudam os números
+    await page.locator("#vPer [data-p=hoje]").click();
+    await expect(page.locator("#kFat")).toHaveText("R$ 0,00");
+    await page.locator("#vPer [data-p=custom]").click();
+    await page.locator("#vDe").fill(dk(agora - 10 * dia)); await page.locator("#vDe").dispatchEvent("change");
+    await expect(page.locator("#kFat")).toHaveText("R$ 340,00");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(erros).toEqual([]);
+  });
+  test("VD1-H2 pedido enviado: ✓ Vendido entra no faturamento; Desfazer tira; ✗ Não fechou não conta", async ({ page }) => {
+    const erros = await preparar(page, { seed: sd() });
+    await entrar(page);
+    await aba(page, "Pedidos").click();
+    await page.getByRole("button", { name: /^Enviados/ }).click();
+    await page.getByRole("button", { name: "Vendido: pedido de Cliente L3" }).click();
+    await expect(page.locator("#toast")).toContainText("entrou no faturamento");
+    let d = await db(page);
+    expect(d["lojas/u1/leads/L3"].venda).toBe("vendido");
+    await aba(page, "Vendas").click();
+    await expect(page.locator("#kFat")).toHaveText("R$ 339,00");
+    await aba(page, "Pedidos").click();
+    await page.locator(".lc", { hasText: "Cliente L3" }).getByRole("button", { name: "Desfazer" }).click();
+    await expect(page.locator(".lc", { hasText: "Cliente L3" }).getByRole("button", { name: "Não fechou: pedido de Cliente L3" })).toBeVisible();
+    await page.getByRole("button", { name: "Não fechou: pedido de Cliente L3" }).click();
+    await expect(page.locator(".lc", { hasText: "Cliente L3" }).locator(".pill.naofechou")).toBeVisible();
+    d = await db(page);
+    expect(d["lojas/u1/leads/L3"], JSON.stringify(d["lojas/u1/leads/L3"])).toMatchObject({ venda: "nao" });
+    await aba(page, "Vendas").click();
+    await expect(page.locator("#kFat")).toHaveText("R$ 240,00");
+    expect(erros).toEqual([]);
+  });
+  test("VD1-H3 registrar venda manual: peça do catálogo + valor livre, desconto, total automático; editar e excluir", async ({ page }) => {
+    const erros = await preparar(page, { seed: sd() });
+    await entrar(page);
+    await aba(page, "Vendas").click();
+    await page.getByRole("button", { name: "Registrar venda" }).click();
+    await page.getByRole("button", { name: "Registrar venda", exact: true }).last().click(); // sem peça
+    await expect(page.locator("#vfE")).toHaveText("Coloque pelo menos uma peça ou um valor livre.");
+    await page.locator("#vfQ").fill("Peça 8");
+    await page.locator("#vfR [data-vadd]").first().click();
+    await page.locator("[data-vq='0']").fill("2");
+    await page.getByRole("button", { name: "Valor livre" }).click();
+    await page.locator("[data-vn='1']").fill("Corrente avulsa");
+    await page.locator("[data-vp='1']").fill("25");
+    await page.locator("#vfDs").fill("5");
+    const unit = Number((await page.locator("[data-vp='0']").inputValue()).replace(",", "."));
+    const esperado = Math.round((unit * 2 + 25 - 5) * 100) / 100;
+    await expect(page.locator("#vfTot")).toHaveValue(esperado.toFixed(2).replace(".", ","));
+    await page.locator("#vfC").fill("Bia");
+    await page.locator("#vfP").selectOption("cartao");
+    await page.locator("#vfO").selectOption("instagram");
+    await page.locator("#vfOk").click();
+    await expect(page.locator("#toast")).toContainText("registrada");
+    let d = await db(page), nova = Object.entries(d).find(([k, v]: any) => k.startsWith("lojas/u1/vendas/") && v.cliente === "Bia") as any;
+    expect(nova[1]).toMatchObject({ total: esperado, desconto: 5, pagamento: "cartao", origem: "instagram", itens: [{ id: "y8", nome: "Peça 8", q: 2, preco: unit }, { id: "", nome: "Corrente avulsa", q: 1, preco: 25 }] });
+    await expect(page.locator("#vMan")).toContainText("Bia");
+    await expect(page.locator(".box", { hasText: "Vendas por origem" })).toContainText("Instagram1");
+    // editar: muda o total na mão
+    await page.locator("#vMan .lc", { hasText: "Bia" }).getByRole("button", { name: "Editar" }).click();
+    await page.locator("#vfTot").fill("100");
+    await page.locator("#vfOk").click();
+    await expect(page.locator("#toast")).toContainText("atualizada");
+    d = await db(page);
+    expect(d[nova[0]].total).toBe(100);
+    // excluir
+    await page.locator("#vMan .lc", { hasText: "Bia" }).getByRole("button", { name: "Excluir" }).click();
+    await page.locator("#vMan .lc", { hasText: "Bia" }).getByRole("button", { name: "Toque de novo para excluir" }).click();
+    await expect(page.locator("#vMan .lc", { hasText: "Bia" })).toHaveCount(0);
+    d = await db(page);
+    expect(d[nova[0]]).toBeUndefined();
+    expect(erros).toEqual([]);
+  });
+});

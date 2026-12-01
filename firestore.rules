@@ -330,6 +330,24 @@ service cloud.firestore {
         allow create, update: if dono(uid) && nome == 'resumoAvaliacoes' && request.resource.data.size() <= 5000;
       }
 
+      // Vendas registradas à mão pela revendedora (WhatsApp, presencial, Instagram…): só ela lê e grava
+      match /vendas/{id} {
+        function vendaOk(d) {
+          return d.keys().hasOnly(['data', 'cliente', 'tel', 'itens', 'subtotal', 'desconto', 'total', 'pagamento', 'origem', 'obs', 'criadoEm', 'em'])
+            && d.data is timestamp
+            && d.itens is list && d.itens.size() >= 1 && d.itens.size() <= 50
+            && d.total is number && d.total > 0 && d.total <= 1000000
+            && d.get('subtotal', 0) is number && d.get('desconto', 0) is number && d.get('desconto', 0) >= 0
+            && d.pagamento in ['pix', 'cartao', 'dinheiro', 'outro']
+            && d.origem in ['whatsapp', 'presencial', 'instagram', 'outro']
+            && d.get('cliente', '') is string && d.get('cliente', '').size() <= 100
+            && d.get('tel', '') is string && d.get('tel', '').size() <= 30
+            && d.get('obs', '') is string && d.get('obs', '').size() <= 500;
+        }
+        allow read, delete: if dono(uid);
+        allow create, update: if dono(uid) && vendaOk(request.resource.data);
+      }
+
       // Carrinhos: a cliente final (sem login) cria e atualiza o próprio carrinho até finalizar.
       // Id no formato gerado pelo Firebase, data = hora do servidor, campos com tipo e tamanho conferidos.
       match /leads/{id} {
