@@ -187,7 +187,7 @@ a{color:inherit}
 .vitens{display:flex;flex-direction:column;gap:6px}.vit{display:grid;grid-template-columns:minmax(0,1fr) 64px 92px 36px;gap:6px;align-items:center}
 .vit .vnm{font-size:14px;overflow-wrap:anywhere}.vit input{width:100%;min-width:0}
 .pill.vendido{background:color-mix(in srgb,var(--ok) 13%,transparent);color:var(--ok)}.pill.naofechou{background:var(--bg);color:var(--muted)}
-.mais{display:flex;flex-direction:column;gap:14px}.mg{display:flex;flex-direction:column}.mgh{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;color:var(--muted);padding:4px 0}.mgh .ico{width:18px;height:18px}
+.mais{display:flex;flex-direction:column;gap:14px}.mg{display:flex;flex-direction:column}.mgh{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;color:var(--muted);padding:4px 0}.mgh .ico{width:18px;height:18px}.mbdg{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#b3261e;color:#fff;font-size:12px;font-weight:700;margin-left:6px;vertical-align:2px}
 .mg button{all:unset;cursor:pointer;padding:12px 4px 12px 26px;border-bottom:1px solid var(--line);font-size:16px}.mg button:focus-visible{outline:2px solid var(--brand)}
 .etq{display:flex;gap:6px;overflow-x:auto;margin:12px 0;padding-bottom:4px;scrollbar-width:none}.etq button{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 11px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted)}
 .etq button b{font-weight:700;margin-left:2px}.etq button[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
@@ -421,7 +421,7 @@ function navHTML(){
     <div class="nd">${MENU.map(m=>m.k?`<button type="button" data-tab="${m.k}" aria-current="${ui.tab===m.k}">${m.i}<span>${m.l}</span>${lk(m.k)}</button>`
       :`<div class="ng"><span class="ngh">${m.i}<span>${m.g}</span></span>${m.itens.map(([k,l])=>`<button type="button" class="ns" data-tab="${k}" aria-current="${ui.tab===k||(k==="pedidos"&&ui.tab==="pedido")}"><span>${l}</span>${lk(k)}${dot(cnt[k])}</button>`).join("")}</div>`).join("")}</div>`}
 function menuMais(){
-  abrirFolha("Menu",`<div class="mais" id="mais">${MENU.filter(m=>m.g).map(m=>`<div class="mg"><span class="mgh">${m.i}${m.g}</span>${m.itens.map(([k,l])=>`<button type="button" data-tab="${k}">${l}${VENC()&&!ABAS_VENC.includes(k)&&k!=="registrar"?` <span class="lk" aria-label="bloqueada">${I.lock}</span>`:""}${k==="avaliacoes"&&(AVAL||[]).length?` <span class="pill">${AVAL.length}</span>`:""}</button>`).join("")}</div>`).join("")}
+  abrirFolha("Menu",`<div class="mais" id="mais">${MENU.filter(m=>m.g).map(m=>`<div class="mg"><span class="mgh">${m.i}${m.g}</span>${m.itens.map(([k,l])=>`<button type="button" data-tab="${k}">${l}${VENC()&&!ABAS_VENC.includes(k)&&k!=="registrar"?` <span class="lk" aria-label="bloqueada">${I.lock}</span>`:""}${k==="avaliacoes"&&(AVAL||[]).length?` <span class="mbdg num">${AVAL.length}</span>`:""}</button>`).join("")}</div>`).join("")}
     <div class="mg"><button type="button" id="mSair">Sair</button></div></div>`);
   $("mais").onclick=e=>{const b=e.target.closest("[data-tab]");if(b){fecharFolha();ir(b.dataset.tab)}};
   $("mSair").onclick=()=>{fecharFolha();A.signOut(auth)};
