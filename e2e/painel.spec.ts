@@ -1583,20 +1583,15 @@ test.describe("MD1 'só pronta entrega' não volta para o catálogo todo", () =>
   });
 });
 
-test.describe("MD2 quatro jeitos de trabalhar", () => {
+test.describe("MD2 três jeitos de trabalhar", () => {
   const ids = (d: any) => Object.keys(d).filter((k) => k.startsWith("catalogos/u1/partes/")).flatMap((k) => d[k].itens);
-  test("MD2-H1 só encomenda: catálogo todo sem selo de pronta entrega; escolhidas: só encomenda marcada + pronta", async ({ page }) => {
+  test("MD2-H1 sem 'só encomenda' (3 opções); escolhidas: só encomenda marcada + pronta", async ({ page }) => {
     const erros = await preparar(page, { seed: seed(40, { "precos/u1": { margem: 100, arred: "90", over: {}, pronta: ["y1"], ocultas: ["y9"] } }) });
     await entrar(page);
     await aba(page, "Peças").click();
-    await expect(page.locator("#modo button")).toHaveCount(4);
-    await page.locator("#modo [data-modo='encomenda']").click();
-    await expect(page.getByRole("switch", { name: /^Pronta entrega:/ })).toHaveCount(0);
-    await publicar(page);
-    let d = await db(page);
-    expect(ids(d).length).toBe(39);
-    expect(ids(d).some((x: any) => x.pronta)).toBe(false);
-    expect(d["lojas/u1"].modo).toBe("encomenda");
+    await expect(page.locator("#modo button")).toHaveCount(3);
+    await expect(page.locator("#modo [data-modo='encomenda']")).toHaveCount(0);
+    let d: any;
     // encomenda escolhida + pronta entrega
     await page.locator("#modo [data-modo='escolhidas']").click();
     await expect(page.locator("#modoHint")).toContainText("1 peça");
@@ -1615,7 +1610,7 @@ test.describe("MD2 quatro jeitos de trabalhar", () => {
     await expect(page.locator("#plist .pr")).toHaveCount(2);
     expect(erros).toEqual([]);
   });
-  test("MD2-H2 atualização do catálogo pelo ADM mantém 'escolhidas' e 'só encomenda'", async ({ page }) => {
+  test("MD2-H2 atualização do catálogo pelo ADM mantém 'escolhidas'; loja antiga em 'só encomenda' vira encomenda + pronta", async ({ page }) => {
     const erros = await preparar(page, { seed: seed(40, {
       "lojas/u1": { ...seed(40)["lojas/u1"], modo: "escolhidas" },
       "precos/u1": { margem: 100, arred: "90", over: {}, pronta: ["y1"], encomenda: ["y2", "y3"], modo: "escolhidas" },
@@ -1631,7 +1626,7 @@ test.describe("MD2 quatro jeitos de trabalhar", () => {
     const u2 = Object.keys(d).filter((k) => k.startsWith("catalogos/u2/partes/")).flatMap((k) => d[k].itens);
     expect(u2.length).toBeGreaterThan(20);
     expect(u2.some((x: any) => x.id === "y4")).toBe(true);
-    expect(u2.some((x: any) => x.pronta)).toBe(false);
+    expect(u2.find((x: any) => x.id === "y4").pronta).toBe(true);
     expect(erros).toEqual([]);
   });
 });
@@ -2122,11 +2117,12 @@ test.describe("VD1 aba Vendas", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(erros).toEqual([]);
   });
-  test("VD1-H2 pedido enviado: ✓ Vendido entra no faturamento; Desfazer tira; ✗ Não fechou não conta", async ({ page }) => {
+  test("VD1-H2 pedido enviado: ✓ Vendido entra no faturamento; Desfazer tira", async ({ page }) => {
     const erros = await preparar(page, { seed: sd() });
     await entrar(page);
     await aba(page, "Pedidos").click();
     await page.getByRole("button", { name: /^Enviados/ }).click();
+    await expect(page.getByRole("button", { name: /^Não fechou/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Vendido: pedido de Cliente L3" }).click();
     await expect(page.locator("#toast")).toContainText("entrou no faturamento");
     let d = await db(page);
@@ -2135,11 +2131,9 @@ test.describe("VD1 aba Vendas", () => {
     await expect(page.locator("#kFat")).toHaveText("R$ 339,00");
     await aba(page, "Pedidos").click();
     await page.locator(".lc", { hasText: "Cliente L3" }).getByRole("button", { name: "Desfazer" }).click();
-    await expect(page.locator(".lc", { hasText: "Cliente L3" }).getByRole("button", { name: "Não fechou: pedido de Cliente L3" })).toBeVisible();
-    await page.getByRole("button", { name: "Não fechou: pedido de Cliente L3" }).click();
-    await expect(page.locator(".lc", { hasText: "Cliente L3" }).locator(".pill.naofechou")).toBeVisible();
+    await expect(page.locator(".lc", { hasText: "Cliente L3" }).getByRole("button", { name: "Vendido: pedido de Cliente L3" })).toBeVisible();
     d = await db(page);
-    expect(d["lojas/u1/leads/L3"], JSON.stringify(d["lojas/u1/leads/L3"])).toMatchObject({ venda: "nao" });
+    expect(d["lojas/u1/leads/L3"].venda).toBeUndefined();
     await aba(page, "Vendas").click();
     await expect(page.locator("#kFat")).toHaveText("R$ 240,00");
     expect(erros).toEqual([]);

@@ -107,7 +107,9 @@ export function comPromo(preco, pct, piso = 0) {
  *  pronta     = só pronta entrega
  *  escolhidas = encomenda só das peças que ela marcar + pronta entrega */
 export const MODOS = ["catalogo", "encomenda", "pronta", "escolhidas"];
-export const modoLoja = (v) => (v === "todo" ? "catalogo" : MODOS.includes(v) ? v : "catalogo");
+// "só encomenda" saiu: é o mesmo que encomenda + pronta entrega sem nenhuma peça marcada como pronta
+export const MODOS_TELA = ["catalogo", "pronta", "escolhidas"];
+export const modoLoja = (v) => (v === "todo" || v === "encomenda" ? "catalogo" : MODOS.includes(v) ? v : "catalogo");
 export const modoValido = (v) => v === "todo" || MODOS.includes(v);
 export async function publicarLoja(F, db, uid, precos, atacado, proprios) {
   // dados da revendedora podem vir malformados: normaliza tudo antes de usar
