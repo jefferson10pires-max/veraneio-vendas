@@ -64,7 +64,7 @@ async function entrar(page: Page, email = "rev@teste.com", url = "/painel") {
 }
 const db = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("fake:db") || "{}"));
 /* menu novo: no celular, Início/Pedidos/Peças/Análises ficam na barra; o resto abre em "Mais" */
-const NO_MAIS: Record<string, string> = { "Preços": "Preços", "Aparência": "Aparência", "Loja": "Dados da loja", "Dados da loja": "Dados da loja", "Avaliações": "Avaliações", "Carrinhos abandonados": "Carrinhos abandonados", "Registrar venda": "Registrar venda" };
+const NO_MAIS: Record<string, string> = { "Preços": "Preços", "Aparência": "Aparência", "Loja": "Dados da loja", "Dados da loja": "Dados da loja", "Avaliações": "Avaliações", "Carrinhos abandonados": "Carrinhos abandonados", "Registrar venda": "Registrar venda", "Calculadora": "Calculadora" };
 const aba = (page: Page, nome: string): any => {
   if (nome === "Vendas") nome = "Análises";
   const bl = nome.match(/^(.*) bloqueada$/);
@@ -2251,6 +2251,48 @@ test.describe("VD2 vendas no ADM e ticket no Início", () => {
     await expect(page.locator("#iTk")).toHaveText("R$ 75,00");
     await page.getByRole("button", { name: "Ver vendas" }).click();
     await expect(page.locator("#kN")).toBeVisible();
+    expect(erros).toEqual([]);
+  });
+});
+
+test.describe("CA1 calculadora", () => {
+  test("CA1-H1 três preços com markup, taxa, ,90, frete por peça, prejuízo, guarda os valores e limpa", async ({ page }) => {
+    const erros = await preparar(page, { seed: seed(10) });
+    await entrar(page);
+    await aba(page, "Calculadora").click();
+    await expect(page.locator("#cOut")).toContainText("Preencha os custos");
+    await page.locator("#cProd").fill("20");
+    await page.locator("#cEmb").fill("2");
+    await page.getByRole("button", { name: "Calcular envio por peça" }).click();
+    await page.locator("#cFr").fill("30");
+    await page.locator("#cQt").fill("10");
+    await expect(page.locator("#cEnv")).toHaveValue("3,00");
+    await expect(page.locator("#cFrR")).toContainText("R$ 3,00 por peça");
+    await page.locator("#cTx").fill("5");
+    // custo 25; P1 = 20*2+5 = 45 -> 45,90; P2 = 25*2,5 = 62,5 -> 62,90; P3 = 25*3,2 = 80 -> 80,90
+    const cards = page.locator(".ccard");
+    await expect(cards.nth(0).locator(".cpr")).toHaveText("R$ 45,90");
+    await expect(cards.nth(1).locator(".cpr")).toHaveText("R$ 62,90");
+    await expect(cards.nth(2).locator(".cpr")).toHaveText("R$ 80,90");
+    await expect(page.locator(".ckp")).toContainText("R$ 25,00");
+    await expect(page.locator(".ckp")).toContainText("R$ 26,32");
+    await expect(cards.nth(0)).toContainText("R$ 18,60"); // 45,90 - 25 - 2,295 (taxa)
+    await page.locator("#cArr").uncheck();
+    await expect(cards.nth(1).locator(".cpr")).toHaveText("R$ 62,50");
+    await page.locator("#cM1").fill("0");
+    await page.locator("#cTx").fill("30");
+    await expect(cards.nth(0)).toHaveClass(/loss/);
+    await expect(cards.nth(0)).toContainText("prejuízo");
+    await page.reload();
+    await aba(page, "Calculadora").click();
+    await expect(page.locator("#cProd")).toHaveValue("20");
+    await expect(page.locator("#cArr")).not.toBeChecked();
+    await page.getByRole("button", { name: "Limpar" }).click();
+    await expect(page.locator("#cProd")).toHaveValue("");
+    await expect(page.locator("#cM1")).toHaveValue("100");
+    await expect(page.locator("#cOut")).toContainText("Preencha os custos");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(Object.keys(await db(page)).some((k) => k.includes("calc"))).toBe(false);
     expect(erros).toEqual([]);
   });
 });

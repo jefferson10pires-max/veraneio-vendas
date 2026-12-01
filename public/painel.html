@@ -187,6 +187,16 @@ a{color:inherit}
 .vitens{display:flex;flex-direction:column;gap:6px}.vit{display:grid;grid-template-columns:minmax(0,1fr) 64px 92px 36px;gap:6px;align-items:center}
 .vit .vnm{font-size:14px;overflow-wrap:anywhere}.vit input{width:100%;min-width:0}
 .pill.vendido{background:color-mix(in srgb,var(--ok) 13%,transparent);color:var(--ok)}.pill.naofechou{background:var(--bg);color:var(--muted)}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}.cin{position:relative}.cin input{width:100%}.cin input.pl{padding-left:38px}.cin input.pr{padding-right:34px}
+.cpre,.csuf{position:absolute;top:50%;transform:translateY(-50%);color:var(--muted);font-size:15px;pointer-events:none}.cpre{left:13px}.csuf{right:13px}
+.clink{background:none;border:0;padding:0;margin-top:4px;font:inherit;font-size:13px;color:var(--brand,var(--ink));text-decoration:underline;cursor:pointer;align-self:flex-start}
+.cfr{border:1px dashed var(--line);border-radius:12px;padding:12px;margin:-4px 0 14px;background:var(--bg)}.cfr .cgrid{margin:0}
+.cchk{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px}.cchk input{width:18px;height:18px}
+.ckp{margin-bottom:12px}.ccards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:6px}@media(max-width:720px){.ccards{grid-template-columns:minmax(0,1fr)}}
+.ccard{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px}.ccard.loss{background:#fdecea;border-color:#b3261e}
+.ctag{font-size:12px;font-weight:600;color:var(--muted)}.cpr{display:block;font-size:24px;font-weight:700;margin:2px 0 8px}
+.cst{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);padding:6px 0;border-top:1px dashed var(--line)}.cst b{color:var(--ink);text-align:right}.cst b.pos{color:#1d6b3f}.cst b.neg{color:#b3261e}
+.calrt{margin:8px 0 0;font-size:12.5px;font-weight:600;color:#b3261e}
 .mais{display:flex;flex-direction:column;gap:14px}.mg{display:flex;flex-direction:column}.mgh{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;color:var(--muted);padding:4px 0}.mgh .ico{width:18px;height:18px}.mbdg{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#b3261e;color:#fff;font-size:12px;font-weight:700;margin-left:6px;vertical-align:2px}
 .mg button{all:unset;cursor:pointer;padding:12px 4px 12px 26px;border-bottom:1px solid var(--line);font-size:16px}.mg button:focus-visible{outline:2px solid var(--brand)}
 .etq{display:flex;gap:6px;overflow-x:auto;margin:12px 0;padding-bottom:4px;scrollbar-width:none}.etq button{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 11px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted)}
@@ -397,9 +407,10 @@ const logoHTML=()=>L.logo?`<img alt="" src="${esc(L.logo)}">`:esc(initials(L.nom
 const MENU=[{k:"inicio",l:"Início",i:I.home},{k:"analises",l:"Análises",i:I.chart},
   {g:"Vendas",i:I.bag,itens:[["pedidos","Pedidos"],["carrinhos","Carrinhos abandonados"],["registrar","Registrar venda"]]},
   {g:"Produtos",i:I.tag,itens:[["pecas","Minhas peças"],["precos","Preços"],["avaliacoes","Avaliações"]]},
-  {g:"Loja virtual",i:I.brush,itens:[["aparencia","Aparência"],["conta","Dados da loja"]]}];
+  {g:"Loja virtual",i:I.brush,itens:[["aparencia","Aparência"],["conta","Dados da loja"]]},
+  {g:"Ferramentas",i:I.percent,itens:[["calc","Calculadora"]]}];
 const BARRA=[["inicio","Início",I.home],["pedidos","Pedidos",I.bag],["pecas","Peças",I.tag],["analises","Análises",I.chart],["mais","Mais",I.menu]];
-const ROTAS={inicio:()=>tInicio(),analises:()=>tVendas(),pedidos:()=>tPedidos(),pedido:()=>tPedido(),carrinhos:()=>tCarrinhos(),avaliacoes:()=>tAvaliacoesPg(),pecas:()=>tPecas(),precos:()=>tPrecos(),aparencia:()=>tAparencia(),conta:()=>tConta()};
+const ROTAS={inicio:()=>tInicio(),analises:()=>tVendas(),pedidos:()=>tPedidos(),pedido:()=>tPedido(),carrinhos:()=>tCarrinhos(),avaliacoes:()=>tAvaliacoesPg(),pecas:()=>tPecas(),precos:()=>tPrecos(),aparencia:()=>tAparencia(),conta:()=>tConta(),calc:()=>tCalc()};
 const TABS=Object.keys(ROTAS).map(k=>[k]);
 const GRUPO_BARRA={inicio:"inicio",analises:"analises",pedidos:"pedidos",pedido:"pedidos",carrinhos:"pedidos",pecas:"pecas"};
 function shell(){
@@ -442,7 +453,7 @@ function calcPlano(){S=C.situacaoPlano(PLDOC,CFGP);PLANO=S.assinante?"assinante"
 /* assinante: tudo liberado. gratuito: sem peças próprias. gratuito vencido: loja no ar, painel só para ver */
 const ASS=()=>PLANO==="assinante";
 const VENC=()=>!ASS()&&PLANO_RESTA!==null&&PLANO_RESTA<=0;
-const ABAS_VENC=["inicio","analises","pedidos","pedido","carrinhos","avaliacoes"];
+const ABAS_VENC=["inicio","analises","pedidos","pedido","carrinhos","avaliacoes","calc"];
 const vendeAssinatura=()=>Number(CFGP.valor)>0||Number(CFGP.valorPix)>0;
 const MSG_ASS=()=>vendeAssinatura()?"Cadastrar peças suas é do plano Assinante. Assine no Início.":"Cadastrar peças suas é do plano Assinante. Fale com a Veraneio para assinar.";
 const dataBR=ms=>ms?new Date(ms).toLocaleDateString("pt-BR"):"";
@@ -854,6 +865,52 @@ async function tPedidos(){
   $("pNova").onclick=()=>formVenda();
   const m=$("pMais");if(m)m.onclick=()=>{ui.plim2=(ui.plim2||60)+60;tPedidos()};
   $("pL").onclick=e=>{const b=e.target.closest("[data-ped]");if(!b)return;const [t,id]=b.dataset.ped.split(":");ui.ped={t,id};ir("pedido")};
+}
+/* ---------- calculadora de precificação (só no aparelho dela; nada vai para o banco) ---------- */
+const CALC_K="veraneio-calc-v2",CALC_C=["cProd","cEnv","cEmb","cTx","cM1","cM2","cM3","cFr","cQt"],CALC_P={cTx:"0",cM1:"100",cM2:"150",cM3:"220"};
+const pNum=v=>{let s=String(v==null?"":v).trim().replace(/[^\d,.\-]/g,"");if(!s)return 0;if(s.includes(","))s=s.replace(/\./g,"").replace(",",".");const n=parseFloat(s);return isNaN(n)||n<0?0:n};
+const r90=n=>n<=0?0:Math.floor(n)+.9>=n?Math.floor(n)+.9:Math.floor(n)+1.9;
+const n2=n=>n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+function tCalc(){
+  let sv={};try{sv=JSON.parse(localStorage.getItem(CALC_K)||"{}")||{}}catch(e){}
+  const val=id=>typeof sv[id]==="string"?sv[id]:(CALC_P[id]||""),abreFr=pNum(sv.cFr)>0||pNum(sv.cQt)>0;
+  const cp=(id,l,pre,suf,ph,extra="")=>`<div class="field"><label for="${id}">${l}</label><div class="cin">${pre?`<span class="cpre">${pre}</span>`:""}<input id="${id}" type="text" inputmode="decimal" autocomplete="off" placeholder="${ph}" value="${esc(val(id))}" class="${pre?"pl":""} ${suf?"pr":""}">${suf?`<span class="csuf">${suf}</span>`:""}</div>${extra}</div>`;
+  $("main").innerHTML=`<div class="box"><h2>Calculadora</h2><p class="lead">Some os custos da peça e veja três preços para testar.</p>
+    <h3>Custos da peça</h3>
+    <div class="cgrid">${cp("cProd","Custo do produto","R$","","0,00")}${cp("cEnv","Envio (por peça)","R$","","0,00",`<button type="button" class="clink" id="cFrB">Calcular envio por peça</button>`)}${cp("cEmb","Embalagem","R$","","0,00")}</div>
+    <div class="cfr" id="cFrBox" ${abreFr?"":"hidden"}><div class="cgrid">${cp("cFr","Frete total do pedido","R$","","0,00")}<div class="field"><label for="cQt">Quantidade de peças</label><input id="cQt" type="text" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(val("cQt"))}"></div></div><p class="hint" id="cFrR" style="margin:10px 0 0"></p></div>
+    <h3>Taxa da venda</h3><p class="hint" style="margin:-4px 0 10px">Cartão, maquininha ou marketplace. No Pix ou dinheiro, deixe 0.</p>
+    <div class="cgrid">${cp("cTx","Taxa","","%","0")}</div>
+    <h3>Markup sobre o custo</h3>
+    <div class="cgrid">${cp("cM1","Preço 1","","%","100")}${cp("cM2","Preço 2","","%","150")}${cp("cM3","Preço 3","","%","220")}</div>
+    <p class="hint" style="margin:10px 0 0">Preço 1: markup só no produto, envio e embalagem somados depois. Preços 2 e 3: markup no custo total.</p>
+    <label class="cchk"><input type="checkbox" id="cArr" ${sv.cArr===false?"":"checked"}> Arredondar preços terminando em ,90</label></div>
+    <div class="box"><h3>Preços sugeridos</h3><div id="cOut"></div>
+      <div class="row"><button class="btn btn-brand btn-sm" type="button" id="cCop">Copiar preços</button><button class="btn btn-ghost btn-sm" type="button" id="cLim">Limpar</button></div></div>`;
+  let precos=[];
+  const salvar=()=>{try{const d={};CALC_C.forEach(id=>d[id]=$(id).value);d.cArr=$("cArr").checked;localStorage.setItem(CALC_K,JSON.stringify(d))}catch(e){}};
+  const frete=()=>{const t=pNum($("cFr").value),q=Math.floor(pNum($("cQt").value));
+    if(t>0&&q>0){$("cEnv").value=n2(t/q);$("cFrR").innerHTML=`${brl(t)} ÷ ${q} ${q===1?"peça":"peças"} = <b>${brl(t/q)} por peça</b> (já está no Envio).`}
+    else $("cFrR").textContent="Preencha o frete e a quantidade: o envio por peça entra sozinho."};
+  const card=(l,p,ct,tx,mk)=>{const tv=p*tx/100,lu=p-ct-tv,mg=p>0?lu/p*100:0,neg=lu<0;
+    return `<div class="ccard ${neg?"loss":""}"><span class="ctag">${l}</span><b class="cpr num">${brl(p)}</b>
+      <div class="cst"><span>Taxa da venda</span><b class="num">${brl(tv)}</b></div><div class="cst"><span>Lucro líquido</span><b class="num ${neg?"neg":"pos"}">${brl(lu)}</b></div>
+      <div class="cst"><span>Margem líquida</span><b class="num">${mg.toFixed(0)}%</b></div><div class="cst"><span>Markup</span><b>${mk}</b></div>
+      ${neg?`<p class="calrt">Esse preço dá prejuízo.</p>`:""}</div>`};
+  const calc=()=>{const cP=pNum($("cProd").value),cE=pNum($("cEnv").value),cB=pNum($("cEmb").value),tx=Math.min(pNum($("cTx").value),99);
+    const m1=pNum($("cM1").value),m2=pNum($("cM2").value),m3=pNum($("cM3").value),arr=$("cArr").checked,ct=cP+cE+cB;salvar();
+    if(ct<=0){precos=[];$("cOut").innerHTML=`<p class="hint">Preencha os custos acima para ver os preços.</p>`;return}
+    let p1=cP*(1+m1/100)+cE+cB,p2=ct*(1+m2/100),p3=ct*(1+m3/100);if(arr){p1=r90(p1);p2=r90(p2);p3=r90(p3)}precos=[p1,p2,p3];
+    $("cOut").innerHTML=`<div class="kpis ckp"><div class="kpi"><span>Custo total</span><b class="num">${brl(ct)}</b></div><div class="kpi"><span>Preço mínimo (sem lucro)</span><b class="num">${brl(ct/(1-tx/100))}</b></div></div>
+      <div class="ccards">${card("Preço 1",p1,ct,tx,`${m1}% (só no produto)`)}${card("Preço 2",p2,ct,tx,`${m2}%`)}${card("Preço 3",p3,ct,tx,`${m3}%`)}</div>`};
+  $("cFrB").onclick=()=>{const b=$("cFrBox");b.hidden=!b.hidden;if(!b.hidden)$("cFr").focus()};
+  ["cFr","cQt"].forEach(id=>$(id).oninput=()=>{frete();calc()});
+  ["cProd","cEnv","cEmb","cTx","cM1","cM2","cM3"].forEach(id=>$(id).oninput=calc);$("cArr").onchange=calc;
+  $("cCop").onclick=async()=>{if(!precos.length)return toast("Preencha os custos primeiro");
+    const t=precos.map((p,i)=>`Preço ${i+1}: ${brl(p)}`).join("\n");
+    try{await navigator.clipboard.writeText(t);toast("Preços copiados")}catch(e){toast("Não foi possível copiar")}};
+  $("cLim").onclick=()=>{CALC_C.forEach(id=>$(id).value=CALC_P[id]||"");$("cArr").checked=true;$("cFrBox").hidden=true;frete();calc();$("cProd").focus()};
+  frete();calc();
 }
 /* tela do pedido */
 const telBR=t=>{const d=String(t).replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,"");return d.length===11?`(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`:d.length===10?`(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`:String(t)};
