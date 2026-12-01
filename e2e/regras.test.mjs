@@ -1,7 +1,7 @@
 // Testes das regras do Firestore no emulador oficial (nada toca no banco real).
 // Rodar: npx firebase emulators:exec --only firestore --project demo-regras "node --test e2e/regras.test.mjs"
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, serverTimestamp, increment, deleteField, Timestamp } from "firebase/firestore";
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, collectionGroup, serverTimestamp, increment, deleteField, Timestamp } from "firebase/firestore";
 import { readFileSync, existsSync } from "node:fs";
 import { test, before, after, beforeEach } from "node:test";
 
@@ -469,6 +469,13 @@ test("R37 vendas manuais: só a dona lê e grava, no formato certo", async () =>
   await assertFails(getDoc(doc(visitante(), "lojas/rev/vendas/v1")));
   await assertFails(setDoc(doc(env.authenticatedContext("outra").firestore(), "lojas/rev/vendas/v3"), v()));
   await assertSucceeds(deleteDoc(doc(rev(), "lojas/rev/vendas/v1")));
+});
+
+test("R38 ADM lê as vendas de todas as lojas (collectionGroup); revendedora e visitante não", async () => {
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), "lojas/rev/vendas/v1"), { data: Timestamp.now(), itens: [{ nome: "x", q: 1, preco: 1 }], total: 1, pagamento: "pix", origem: "whatsapp" }); });
+  await assertSucceeds(getDocs(collectionGroup(adm(), "vendas")));
+  await assertFails(getDocs(collectionGroup(rev(), "vendas")));
+  await assertFails(getDocs(collectionGroup(visitante(), "vendas")));
 });
 
 // --- R99: tudo que o app gravou nos testes do painel/ADM (e2e/escritas-gravadas.json, gerado por `npm test`)

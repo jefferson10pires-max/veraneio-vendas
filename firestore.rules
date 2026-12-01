@@ -376,5 +376,6 @@ service cloud.firestore {
     // Consultas do ADM em todas as lojas de uma vez
     match /{path=**}/dias/{dia} { allow read: if isAdmin(); }
     match /{path=**}/leads/{id} { allow read: if isAdmin(); }
+    match /{path=**}/vendas/{id} { allow read: if isAdmin(); }
   }
 }

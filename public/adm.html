@@ -70,6 +70,18 @@ a{color:inherit}
 .linkbox{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:12px;padding:12px 14px;min-width:0}
 .linkbox code{flex:1;min-width:0;font-family:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vper{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.vper button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+.vper button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.kpi .cmp{display:block;font-size:11.5px;color:var(--muted);margin-top:4px}
+.bdg{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--bg);color:var(--muted)}.bdg.up{background:#e3f4ea;color:#1d6b3f}.bdg.down{background:#fdecea;color:#a1271b}
+.vrank{display:flex;flex-direction:column;margin-top:10px}.vr{border-bottom:1px solid var(--line)}.vr:last-child{border:0}
+.vrh{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:10px 4px}
+.vrh:focus-visible{outline:2px solid var(--brand);border-radius:8px}.vrh .pos{font-weight:700;color:var(--muted)}.vr:nth-child(-n+3) .pos{color:var(--brand)}
+.vrh .nm{min-width:0}.vrh .nm b,.vrh .nm small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vrh .nm small,.vrh .vv small{color:var(--muted);font-size:12px}
+.vrh .vv{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px}.vrh .vv b{font-size:15px}
+.vdet{padding:0 4px 12px 52px;display:flex;flex-direction:column;gap:6px}.vlin{display:flex;justify-content:space-between;gap:10px;font-size:13.5px}.vlin small{display:block;color:var(--muted);font-size:12px}.vlin b{white-space:nowrap}
+.vlist{display:flex;flex-direction:column}.vlist>div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.vlist>div:last-child{border:0}
 .kpi{background:var(--bg);border-radius:12px;padding:12px 14px;min-width:0}
 .kpi span{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .kpi b{display:block;font-size:24px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -83,7 +95,7 @@ a{color:inherit}
 .chart .c em{font-style:normal;font-size:10px}
 .chart .c span{font-size:9.5px;color:var(--muted);white-space:nowrap}
 .rank{display:flex;flex-direction:column;gap:10px}
-.rank .r{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:4px 10px;font-size:14px;align-items:center}
+.rank .r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;font-size:14px;align-items:center}
 .rank .r span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rank .r div{grid-column:1/-1;height:8px;background:var(--bg);border-radius:999px;overflow:hidden}
 .rank .r div i{display:block;height:100%;background:var(--brand);border-radius:999px}
@@ -169,7 +181,7 @@ a{color:inherit}
 
 /* ---- específico do ADM ---- */
 :root{--brand:#9a7a3c;--brand-ink:#ffffff}
-.nav{grid-template-columns:repeat(3,1fr)}
+.nav{grid-template-columns:repeat(4,minmax(0,1fr))}.nav button{min-width:0}.nav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rescard{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .rescard .h{display:flex;gap:12px;align-items:center}
 .rescard .h .logo{width:42px;height:42px;font-size:20px}
@@ -274,7 +286,7 @@ const initials=n=>(String(n||"").trim().split(/\s+/).filter(x=>x.length>2).slice
 function diasDesde(t){const d=toDate(t);if(!d)return null;return Math.floor((Date.now()-d.getTime())/864e5)}
 const ultimoTxt=t=>{const n=diasDesde(t);return n===null?"Nunca entrou no painel":n===0?"Entrou hoje":n===1?"Entrou ontem":`Entrou há ${n} dias`};
 const sv=(d,w=1.7)=>`<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}">${d}</svg>`;
-const I={home:sv('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'),users:sv('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M21 20c0-2.6-1.6-4.8-4-5.6"/>'),
+const I={chart:sv('<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>'),home:sv('<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'),users:sv('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M21 20c0-2.6-1.6-4.8-4-5.6"/>'),
  box:sv('<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>'),out:sv('<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>'),
  x:sv('<path d="M6 6l12 12M18 6 6 18"/>',2),chat:sv('<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/>'),copy:sv('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'};
@@ -316,7 +328,7 @@ A.onAuthStateChanged(auth,async u=>{
 });
 
 /* ---------- estrutura ---------- */
-const TABS=[["geral","Visão geral",I.home],["revendedoras","Revendedoras",I.users],["produtos","Produtos",I.box]];
+const TABS=[["geral","Visão geral",I.home],["vendas","Vendas",I.chart],["revendedoras","Revendedoras",I.users],["produtos","Produtos",I.box]];
 function shell(){
   app.innerHTML=`<header class="top px"><div class="who"><span class="vmark" style="width:36px;height:36px;font-size:18px">V</span><div><small>Painel ADM</small><b>Veraneio</b></div></div>
     <button class="ibtn" type="button" id="out" aria-label="Sair">${I.out}</button></header>
@@ -328,7 +340,7 @@ function shell(){
 async function ir(t){if(!TABS.some(x=>x[0]===t))t="geral";ui.tab=t;if(location.hash)history.replaceState(null,"",location.pathname);
   $("nav").querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===t));scrollTo(0,0);
   if(!loaded){$("main").innerHTML=`<div class="skel"></div><div class="skel"></div>`;try{await carregar()}catch(e){console.error(e);$("main").innerHTML=`<div class="note">Não foi possível carregar os dados. ${esc(e.message||"")}</div>`;return}}
-  ({geral:tGeral,revendedoras:tRes,produtos:tProd})[t]();
+  ({geral:tGeral,vendas:tVendasRede,revendedoras:tRes,produtos:tProd})[t]();
   autoYampi();
 }
 let autoFeito=false;
@@ -449,6 +461,89 @@ function tGeral(){
     <button class="btn btn-ghost btn-sm" type="button" id="reload">Atualizar números</button>`;
   $("reload").onclick=()=>{loaded=false;AVISO=null;ir("geral")};
   $("avEd").onclick=formAviso;
+}
+
+/* ---------- VENDAS DAS LOJAS (ranking) ----------
+   Mesmas regras do painel da revendedora: conta só o que ela confirmou como venda
+   (pedido da loja "Vendido" ou carrinho "Recuperado") + vendas registradas à mão (lojas/{uid}/vendas).
+   Lê por collectionGroup (leads e vendas do período e do período anterior, para a comparação). */
+const V_ORIG={loja:"Loja",whatsapp:"WhatsApp",presencial:"Presencial",instagram:"Instagram",outro:"Outro"};
+const V_PER=[["hoje","Hoje"],["ontem","Ontem"],["7d","7 dias"],["30d","30 dias"],["mes","Este mês"],["mespass","Mês passado"],["custom","Personalizado"]];
+const V_DIA=864e5,vIni=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x},vSoma=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+function vPeriodo(){
+  const hoje=vIni(new Date()),am=vSoma(hoje,1),k=ui.vper||"30d";let ini,fim,pIni,pFim,vs;
+  if(k==="hoje"){ini=hoje;fim=am;vs="ontem"}
+  else if(k==="ontem"){ini=vSoma(hoje,-1);fim=hoje;vs="o dia anterior"}
+  else if(k==="7d"){ini=vSoma(hoje,-6);fim=am;vs="os 7 dias anteriores"}
+  else if(k==="30d"){ini=vSoma(hoje,-29);fim=am;vs="os 30 dias anteriores"}
+  else if(k==="mes"){ini=new Date(hoje.getFullYear(),hoje.getMonth(),1);fim=am;pIni=new Date(hoje.getFullYear(),hoje.getMonth()-1,1);
+    pFim=new Date(pIni.getFullYear(),pIni.getMonth(),Math.min(hoje.getDate(),new Date(pIni.getFullYear(),pIni.getMonth()+1,0).getDate())+1);vs="o mesmo período do mês passado"}
+  else if(k==="mespass"){ini=new Date(hoje.getFullYear(),hoje.getMonth()-1,1);fim=new Date(hoje.getFullYear(),hoje.getMonth(),1);pIni=new Date(hoje.getFullYear(),hoje.getMonth()-2,1);pFim=ini;vs="o mês anterior"}
+  else{const a=ui.vde?new Date(ui.vde+"T00:00"):vSoma(hoje,-29),b=ui.vate?new Date(ui.vate+"T00:00"):hoje;ini=vIni(a<b?a:b);fim=vSoma(vIni(a<b?b:a),1);vs="o período anterior"}
+  if(!pIni){const n=Math.round((fim-ini)/V_DIA);pFim=ini;pIni=vSoma(ini,-n)}
+  return {ini,fim,pIni,pFim,vs,dias:Math.max(1,Math.round((fim-ini)/V_DIA))};
+}
+let VREDE=null;
+async function carregarVendasRede(P){
+  const chave=P.pIni.getTime()+"-"+P.fim.getTime();if(VREDE&&VREDE.chave===chave)return;
+  const de=Timestamp.fromDate(P.pIni),ate=Timestamp.fromDate(new Date(P.fim.getTime()-1));
+  const [l,v]=await Promise.all([getDocs(query(collectionGroup(db,"leads"),where("ts",">=",de),where("ts","<=",ate))),
+    getDocs(query(collectionGroup(db,"vendas"),where("data",">=",de),where("data","<=",ate)))]);
+  const ms=t=>{const d=toDate(t);return d&&!isNaN(d)?d.getTime():0},it=x=>(Array.isArray(x)?x:[]).slice(0,80).map(i=>({id:String((i&&i.id)||""),nome:String((i&&i.nome)||"").slice(0,160),q:num(i&&i.q,999)||1,preco:num(i&&i.preco)}));
+  const vendas=[];
+  /* a loja é sempre a do caminho do documento (nunca um campo gravado por visitante) */
+  l.docs.forEach(x=>{const d=x.data();if(d.status==="recuperado"||d.venda==="vendido")vendas.push({uid:x.ref.parent.parent.id,ms:ms(d.ts),total:num(d.total),cliente:String(d.nome||"").slice(0,100),origem:"loja",itens:it(d.itens)})});
+  v.docs.forEach(x=>{const d=x.data();vendas.push({uid:x.ref.parent.parent.id,ms:ms(d.data),total:num(d.total),cliente:String(d.cliente||"").slice(0,100),origem:V_ORIG[d.origem]&&d.origem!=="loja"?d.origem:"outro",itens:it(d.itens)})});
+  VREDE={chave,vendas};
+}
+function vCmp(cur,prev,P){
+  if(!prev&&!cur)return `<small class="cmp">— vs. ${P.vs}</small>`;
+  if(!prev)return `<small class="cmp"><span class="bdg up">novo</span> vs. ${P.vs}</small>`;
+  const p=Math.round((cur-prev)/Math.abs(prev)*100);
+  return `<small class="cmp"><span class="bdg ${p>0?"up":p<0?"down":""}">${p>0?"↑":p<0?"↓":"="} ${Math.abs(p)}%</span> vs. ${P.vs}</small>`;
+}
+const vBadge=(c,p)=>!p?(c?`<span class="bdg up">novo</span>`:""):(()=>{const x=Math.round((c-p)/p*100);return `<span class="bdg ${x>0?"up":x<0?"down":""}" title="vs. período anterior">${x>0?"↑":x<0?"↓":"="} ${Math.abs(x)}%</span>`})();
+async function tVendasRede(){
+  const P=vPeriodo();$("main").innerHTML=`<div class="skel"></div><div class="skel"></div>`;
+  try{await carregarVendasRede(P)}catch(e){console.error(e);$("main").innerHTML=`<div class="note">Não foi possível carregar as vendas. ${esc(e.message||"")}</div>`;return}
+  if(ui.tab!=="vendas")return;
+  const a=P.ini.getTime(),b=P.fim.getTime(),pa=P.pIni.getTime(),pb=P.pFim.getTime();
+  const cur=VREDE.vendas.filter(v=>v.ms>=a&&v.ms<b),ant=VREDE.vendas.filter(v=>v.ms>=pa&&v.ms<pb);
+  const base=Object.create(null);PRODS.forEach(x=>base[x.id]=Number(x.preco)||0);
+  const tot=l=>l.reduce((s,v)=>s+v.total,0),fat=tot(cur),fatA=tot(ant);
+  const atac=l=>l.reduce((s,v)=>s+v.itens.reduce((t,i)=>t+(base[i.id]||0)*i.q,0),0);
+  const por=Object.create(null),porA=Object.create(null);
+  for(const v of cur){const o=por[v.uid]||(por[v.uid]={fat:0,n:0,atac:0,vendas:[]});o.fat+=v.total;o.n++;o.atac+=v.itens.reduce((t,i)=>t+(base[i.id]||0)*i.q,0);o.vendas.push(v)}
+  for(const v of ant)porA[v.uid]=(porA[v.uid]||0)+v.total;
+  const nome=uid=>{const l=LOJAS.find(x=>x.uid===uid);return l?l.nome:"Loja removida"},slug=uid=>(LOJAS.find(x=>x.uid===uid)||{}).slug||"";
+  const ord=ui.vord||"fat",key={fat:o=>o.fat,n:o=>o.n,ticket:o=>o.n?o.fat/o.n:0}[ord];
+  const rank=Object.entries(por).sort((x,y)=>key(y[1])-key(x[1])||y[1].fat-x[1].fat);
+  const orig=Object.keys(V_ORIG).map(k=>{const l=cur.filter(v=>v.origem===k);return {k,n:l.length,v:tot(l)}}).filter(o=>o.n);
+  const ativas=LOJAS.filter(l=>l.status==="ativa").length;
+  $("main").innerHTML=`<div class="box"><h2>Vendas das lojas</h2>
+    <div class="vper" id="vPer" role="group" aria-label="Período">${V_PER.map(([k,l])=>`<button type="button" data-p="${k}" aria-pressed="${(ui.vper||"30d")===k}">${l}</button>`).join("")}</div>
+    ${(ui.vper||"30d")==="custom"?`<div class="row" style="gap:8px;align-items:end"><div class="field"><label for="vDe">De</label><input id="vDe" type="date" value="${dkey(P.ini)}"></div><div class="field"><label for="vAte">Até</label><input id="vAte" type="date" value="${dkey(vSoma(P.fim,-1))}"></div></div>`:""}
+    <p class="hint" style="margin:0 0 10px">${P.ini.toLocaleDateString("pt-BR")}${P.dias>1?` a ${vSoma(P.fim,-1).toLocaleDateString("pt-BR")}`:""}. Conta só o que as revendedoras confirmaram como vendido (pedido da loja ou venda registrada).</p>
+    <div class="kpis">
+      <div class="kpi"><span>Faturamento das lojas</span><b class="num" id="rFat">${brl(fat)}</b>${vCmp(fat,fatA,P)}</div>
+      <div class="kpi"><span>Vendas</span><b class="num" id="rN">${cur.length}</b>${vCmp(cur.length,ant.length,P)}</div>
+      <div class="kpi"><span>Ticket médio</span><b class="num" id="rTk">${brl(cur.length?fat/cur.length:0)}</b>${vCmp(cur.length?fat/cur.length:0,ant.length?fatA/ant.length:0,P)}</div>
+      <div class="kpi"><span>Lojas que venderam</span><b class="num">${rank.length}</b><small class="cmp">de ${ativas} ativas · ${brl(atac(cur))} em atacado</small></div>
+    </div></div>
+    <div class="box"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Ranking das lojas</h3>
+      <label class="row" style="gap:6px;align-items:center;font-size:13px">Ordenar por <select id="vOrd"><option value="fat" ${ord==="fat"?"selected":""}>Faturamento</option><option value="n" ${ord==="n"?"selected":""}>Nº de vendas</option><option value="ticket" ${ord==="ticket"?"selected":""}>Ticket médio</option></select></label></div>
+      ${rank.length?`<div class="vrank" id="vRank">${rank.map(([uid,o],i)=>`<div class="vr ${ui.vaberta===uid?"on":""}">
+        <button type="button" class="vrh" data-vloja="${esc(uid)}" aria-expanded="${ui.vaberta===uid}"><span class="pos num">${i+1}º</span><span class="nm"><b>${esc(nome(uid))}</b><small>/${esc(slug(uid))}</small></span>
+          <span class="vv num"><b>${brl(o.fat)}</b><small>${o.n} ${o.n===1?"venda":"vendas"} · ticket ${brl(o.fat/o.n)}</small>${vBadge(o.fat,porA[uid]||0)}</span></button>
+        ${ui.vaberta===uid?`<div class="vdet"><div class="hint">Em atacado (estimado): ${brl(o.atac)}</div>${o.vendas.sort((x,y)=>y.ms-x.ms).map(v=>`<div class="vlin"><span>${new Date(v.ms).toLocaleDateString("pt-BR")} · ${V_ORIG[v.origem]}${v.cliente?` · ${esc(v.cliente.split(" ")[0])}`:""}<small>${v.itens.map(x=>`${x.q}x ${esc(x.nome)}`).join(" · ")}</small></span><b class="num">${brl(v.total)}</b></div>`).join("")}</div>`:""}
+      </div>`).join("")}</div>`:`<p class="hint" style="margin:0">Nenhuma venda confirmada no período.</p>`}</div>
+    <div class="box"><h3>Vendas por origem</h3>${orig.length?`<div class="vlist">${orig.map(o=>`<div><span>${V_ORIG[o.k]}</span><b class="num">${o.n} · ${brl(o.v)}</b></div>`).join("")}</div>`:`<p class="hint" style="margin:0">Nenhuma venda no período.</p>`}</div>
+    <button class="btn btn-ghost btn-sm" type="button" id="vRel">Atualizar números</button>`;
+  $("vPer").onclick=e=>{const x=e.target.closest("[data-p]");if(!x)return;ui.vper=x.dataset.p;if(ui.vper==="custom"&&!ui.vde){ui.vde=dkey(P.ini);ui.vate=dkey(vSoma(P.fim,-1))}tVendasRede()};
+  if($("vDe")){const m=()=>{if(!$("vDe").value||!$("vAte").value)return;ui.vde=$("vDe").value;ui.vate=$("vAte").value;tVendasRede()};$("vDe").onchange=m;$("vAte").onchange=m}
+  $("vOrd").onchange=e=>{ui.vord=e.target.value;tVendasRede()};
+  const r=$("vRank");if(r)r.onclick=e=>{const x=e.target.closest("[data-vloja]");if(!x)return;ui.vaberta=ui.vaberta===x.dataset.vloja?null:x.dataset.vloja;tVendasRede()};
+  $("vRel").onclick=()=>{VREDE=null;tVendasRede()};
 }
 
 /* ---------- REVENDEDORAS ---------- */

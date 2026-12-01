@@ -176,7 +176,8 @@ a{color:inherit}
 .vper button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
 .vper button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink,#fff);font-weight:600}
 .kpis3{margin-top:12px}@media(min-width:720px){.kpis3{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.kpi .cmp{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}.kpi .cmp.up{color:var(--ok)}.kpi .cmp.down{color:var(--danger,#b3261e)}
+.kpi .cmp{display:block;font-size:11.5px;color:var(--muted);margin-top:4px}
+.bdg{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--surface);color:var(--muted)}.bdg.up{background:#e3f4ea;color:#1d6b3f}.bdg.down{background:#fdecea;color:#a1271b}
 .vchart{overflow-x:auto;padding-bottom:4px}.vchart svg{display:block;min-width:100%}.vchart text{font-size:10px;fill:var(--muted)}
 .vb{fill:var(--soft2)}.vl{stroke:var(--brand);stroke-width:2}.vd{fill:var(--brand)}
 .vleg{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-bottom:6px}.vleg i{display:inline-block;width:12px;height:8px;margin-right:5px;vertical-align:0}.vleg .lb{background:var(--soft2);border-radius:2px}.vleg .ll{height:2px;background:var(--brand);vertical-align:3px}
@@ -550,7 +551,8 @@ function avisoHTML(){const a=AVISO||{};if(!a.ativo||!(a.img||a.titulo||a.texto))
     ${lk?`<a class="btn btn-brand btn-sm" href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.botao||"Saiba mais")}</a>`:""}</div></div>`}
 async function tInicio(){
   const ok=vez();loading();
-  try{await Promise.all([carregarLeads(),carregarDias(),carregarCat(),carregarAviso(),carregarAval().catch(e=>console.error(e))])}catch(e){console.error(e);if(ok())$("main").innerHTML=`<div class="note">Não foi possível carregar os números agora.</div>`;return}
+  const P30=(()=>{const h=new Date();h.setHours(0,0,0,0);const fim=new Date(h);fim.setDate(fim.getDate()+1);const ini=new Date(h);ini.setDate(ini.getDate()-29);const pIni=new Date(ini);pIni.setDate(pIni.getDate()-30);return {ini,fim,pIni,pFim:ini,vs:"os 30 dias anteriores",dias:30}})();
+  try{await Promise.all([carregarLeads(),carregarDias(),carregarCat(),carregarAviso(),carregarAval().catch(e=>console.error(e)),carregarVendas(P30).catch(e=>console.error(e))])}catch(e){console.error(e);if(ok())$("main").innerHTML=`<div class="note">Não foi possível carregar os números agora.</div>`;return}
   if(!ok())return;navHTML();
   const oc=new Set(PR.ocultas||[]),pS=new Set(PR.pronta||[]),eS=new Set(PR.encomenda||[]),noSite=PRODS.filter(p=>naLoja(p.id,oc,pS,eS)).length,nPE=usaPE()?(PR.pronta||[]).filter(i=>CAT[i]&&!oc.has(i)).length:0;
   const lim=daysAgo(29).getTime(),rec=LEADS.filter(l=>(toDate(l.ts)||new Date()).getTime()>=lim);
@@ -563,6 +565,10 @@ async function tInicio(){
   $("main").innerHTML=`${avisoHTML()}
     <div class="row" style="justify-content:flex-end">${seloPlano()}</div>${VENC()?travaVenc():boxAssinatura()}
     ${AVAL&&AVAL.length?`<div class="box"><h3>${AVAL.length===1?"1 avaliação esperando você":`${AVAL.length} avaliações esperando você`}</h3><p class="hint" style="margin:0 0 10px">As clientes avaliaram peças da sua loja. Elas só aparecem na loja depois que você aprova.</p><button class="btn btn-brand btn-sm" type="button" data-tab-av>Ver avaliações</button></div>`:""}
+    ${(()=>{if(!VEND)return "";const R=resumo(P30.ini.getTime(),P30.fim.getTime()),A=resumo(P30.pIni.getTime(),P30.pFim.getTime());
+      return `<div class="box"><h3>Suas vendas · 30 dias</h3><div class="kpis"><div class="kpi"><span>Faturamento</span><b class="num" id="iFat">${brl(R.fat)}</b>${compara(R.fat,A.fat,P30)}</div>
+        <div class="kpi"><span>Ticket médio</span><b class="num" id="iTk">${brl(R.ticket)}</b>${compara(R.ticket,A.ticket,P30)}</div></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-tab-vd>${I.chart}Ver vendas</button></div>`})()}
     <div class="box"><h3>Link da sua loja</h3>
       <div class="linkbox"><code id="lk">${esc(lojaURL().replace(/^https?:\/\//,""))}</code></div>
       <div class="row"><button class="btn btn-brand btn-sm" type="button" id="shr">${I.share}Compartilhar</button><button class="btn btn-ghost btn-sm" type="button" id="cpy">${I.copy}Copiar link</button></div>
@@ -584,6 +590,7 @@ async function tInicio(){
   $("main").querySelector("[data-tab-go]")?.addEventListener("click",()=>{ui.ltab="abandonado";ir("pedidos")});
   $("main").querySelector("[data-tab-go2]")?.addEventListener("click",()=>ir("pecas"));
   $("main").querySelector("[data-tab-av]")?.addEventListener("click",()=>{ui.ltab="avaliacoes";ir("pedidos")});
+  $("main").querySelector("[data-tab-vd]")?.addEventListener("click",()=>ir("vendas"));
 }
 
 /* ---------- VENDAS ----------
@@ -651,9 +658,9 @@ function resumo(a,b){
 }
 function compara(cur,prev,P,dinheiro){
   if(!prev&&!cur)return `<small class="cmp">— vs. ${P.vs}</small>`;
-  if(!prev)return `<small class="cmp up">novo vs. ${P.vs}</small>`;
+  if(!prev)return `<small class="cmp"><span class="bdg up">novo</span> vs. ${P.vs}</small>`;
   const p=Math.round((cur-prev)/Math.abs(prev)*100);
-  return `<small class="cmp ${p>0?"up":p<0?"down":""}">${p>0?"↑":p<0?"↓":"="} ${Math.abs(p)}% vs. ${P.vs}</small>`;
+  return `<small class="cmp"><span class="bdg ${p>0?"up":p<0?"down":""}">${p>0?"↑":p<0?"↓":"="} ${Math.abs(p)}%</span> vs. ${P.vs}</small>`;
 }
 async function tVendas(){
   const ok=vez();loading();const P=periodo();

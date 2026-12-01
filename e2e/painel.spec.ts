@@ -2186,3 +2186,54 @@ test.describe("VD1 aba Vendas", () => {
     expect(erros).toEqual([]);
   });
 });
+
+test.describe("VD2 vendas no ADM e ticket no Início", () => {
+  const dia = 864e5, agora = Date.now();
+  const loja = (nome: string) => ({ nome, slug: nome.toLowerCase().replace(/ /g, "-"), cor: "#043034", status: "ativa" });
+  const v = (total: number, d: number, origem = "whatsapp", itens: any[] = [{ id: "y2", nome: "Peça 2", q: 1, preco: total }]) => ({ data: { __ts: agora - d * dia }, cliente: "Cli", tel: "", itens, subtotal: total, desconto: 0, total, pagamento: "pix", origem, obs: "" });
+  const sd = () => seed(10, {
+    "lojas/u2": loja("Loja Dois"), "lojas/u3": loja("Loja Tres"), "sistema/yampi": { total: 10, novos: 0, em: { __ts: Date.now() } },
+    "lojas/u1/leads/A1": { nome: "Ana Paula", tel: "1", uid: "u1", status: "enviado", venda: "vendido", ts: { __ts: agora - dia }, itens: [{ id: "y3", nome: "Peça 3", q: 2, preco: 50 }], total: 100 },
+    "lojas/u1/leads/A2": { nome: "Bia", tel: "1", uid: "u1", status: "enviado", ts: { __ts: agora - dia }, itens: [], total: 999 },
+    "lojas/u1/vendas/B1": v(50, 2),
+    "lojas/u2/vendas/C1": v(300, 3, "presencial"), "lojas/u2/vendas/C2": v(100, 40),
+    "lojas/u3/leads/D1": { nome: "Duda", tel: "1", uid: "u3", status: "recuperado", ts: { __ts: agora - 5 * dia }, itens: [{ id: "y4", nome: "Peça 4", q: 1, preco: 40 }], total: 40 },
+    "lojas/u3/vendas/D2": v(40, 6), "lojas/u3/vendas/D3": v(40, 7, "instagram"),
+  });
+  test("VD2-H1 ADM: ranking por faturamento, nº de vendas e ticket; abre as vendas da loja", async ({ page }) => {
+    const erros = await preparar(page, { seed: sd() });
+    await entrar(page, "adm@teste.com", "/adm");
+    await expect(page.getByText("Lojas ativas")).toBeVisible();
+    expect(await page.evaluate(() => innerWidth)).toBe(412); // Visão geral não estoura a largura no celular
+    await page.locator("#nav").getByRole("button", { name: "Vendas" }).click();
+    await expect(page.locator("#rFat")).toHaveText("R$ 570,00");
+    await expect(page.locator("#rN")).toHaveText("6");
+    await expect(page.locator("#rTk")).toHaveText("R$ 95,00");
+    const nomes = () => page.locator("#vRank .vrh .nm b").allTextContents();
+    expect(await nomes()).toEqual(["Loja Dois", "Kailane Joias", "Loja Tres"]);
+    await page.locator("#vOrd").selectOption("n");
+    expect(await nomes()).toEqual(["Loja Tres", "Kailane Joias", "Loja Dois"]);
+    await page.locator("#vOrd").selectOption("ticket");
+    expect(await nomes()).toEqual(["Loja Dois", "Kailane Joias", "Loja Tres"]);
+    await expect(page.locator("#vRank .vr", { hasText: "Kailane Joias" })).toContainText("2 vendas · ticket R$ 75,00");
+    await page.locator("#vRank .vrh", { hasText: "Kailane Joias" }).click();
+    const det = page.locator("#vRank .vdet");
+    await expect(det.locator(".vlin")).toHaveCount(2);
+    await expect(det).toContainText("Loja · Ana");
+    await expect(det).toContainText("2x Peça 3");
+    await expect(page.locator(".box", { hasText: "Vendas por origem" })).toContainText("Presencial1 · R$ 300,00");
+    await page.locator("#vPer [data-p=mespass]").click();
+    await expect(page.locator("#vPer [data-p=mespass]")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#rN")).toBeVisible();
+    expect(erros).toEqual([]);
+  });
+  test("VD2-H2 Início da revendedora mostra faturamento e ticket médio de 30 dias", async ({ page }) => {
+    const erros = await preparar(page, { seed: sd() });
+    await entrar(page);
+    await expect(page.locator("#iFat")).toHaveText("R$ 150,00");
+    await expect(page.locator("#iTk")).toHaveText("R$ 75,00");
+    await page.getByRole("button", { name: "Ver vendas" }).click();
+    await expect(page.locator("#kN")).toBeVisible();
+    expect(erros).toEqual([]);
+  });
+});
