@@ -820,7 +820,7 @@ function formVenda(v){
    Lista única: pedidos da loja (leads que não ficaram abandonados) + vendas registradas por ela.
    Cada pedido tem uma etapa: Novo → Pago → Em separação → Enviado → Entregue (ou Cancelado).
    Faturamento conta a partir de "Pago". */
-const ETAPAS=[["novo","Novo"],["pago","Pago"],["separacao","Em separação"],["enviado","Enviado"],["entregue","Entregue"]];
+const ETAPAS=[["novo","Novo"],["pago","Pago"],["entregue","Entregue"]]; /* "Em separação" e "Enviado" ficam guardados para depois */
 const ETQ={novo:"Novo",pago:"Pago",separacao:"Em separação",enviado:"Enviado",entregue:"Entregue",cancelado:"Cancelado"};
 const etapaLead=l=>ETQ[l.etapa]?l.etapa:(l.status==="recuperado"||l.venda==="vendido"?"pago":"novo");
 const etapaVenda=v=>ETQ[v.etapa]?v.etapa:"pago";
@@ -864,7 +864,7 @@ async function tPedido(){
   const r=ui.ped||{},p=listaPedidos().find(x=>x.t===r.t&&x.id===r.id);
   if(!p){$("main").innerHTML=`<div class="note">Pedido não encontrado.</div><button class="btn btn-ghost btn-sm" type="button" id="pVolta">Ver todos os pedidos</button>`;$("pVolta").onclick=()=>ir("pedidos");return}
   const o=p.o,first=String(p.nome||"").split(" ")[0],hist=Array.isArray(o.hist)?o.hist:[];
-  const idx=ETAPAS.findIndex(x=>x[0]===p.etapa),cancel=p.etapa==="cancelado";
+  const idx=Math.max(ETAPAS.findIndex(x=>x[0]===p.etapa),contaVenda(p.etapa)?1:0),cancel=p.etapa==="cancelado";
   const sub=p.t==="venda"?o.subtotal:p.itens.reduce((s,i)=>s+i.preco*i.q,0),desc=p.t==="venda"?o.desconto:0;
   const foto=id=>{const c=CAT&&CAT[id];return c&&c.fotos&&c.fotos[0]?`<img src="${esc(mini(c.fotos[0]))}" alt="" loading="lazy">`:`<span class="ph">${I.tag}</span>`};
   const msg=`Oi, ${first}! Aqui é da ${L.nome}. Sobre o seu pedido: `;
@@ -889,7 +889,7 @@ async function tPedido(){
   const pp=$("pPago");if(pp)pp.onclick=async()=>{pp.disabled=true;try{await salvar("pago","")}catch(e){console.error(e);pp.disabled=false;toast("Não foi possível salvar. Confira a internet.")}};
   $("pSt").onclick=()=>{abrirFolha("Atualizar status",`<form id="sf" novalidate style="display:flex;flex-direction:column;gap:12px">
       <div class="field"><label for="sfE">Status</label><select id="sfE">${[...ETAPAS,["cancelado","Cancelado"]].map(([k,n])=>`<option value="${k}" ${k===p.etapa?"selected":""}>${n}</option>`).join("")}</select></div>
-      <div class="field"><label for="sfO">Observação (opcional)</label><textarea id="sfO" rows="2" maxlength="200" placeholder="Ex.: código de rastreio"></textarea></div>
+      <div class="field"><label for="sfO">Observação (opcional)</label><textarea id="sfO" rows="2" maxlength="200" placeholder="Ex.: pagou no Pix"></textarea></div>
       <button class="btn btn-brand" type="submit" id="sfOk">Atualizar</button></form>`);
     $("sf").onsubmit=async e=>{e.preventDefault();const b=$("sfOk");b.disabled=true;try{await salvar($("sfE").value,$("sfO").value.trim());fecharFolha()}catch(err){console.error(err);b.disabled=false;toast("Não foi possível salvar. Confira a internet.")}}};
   const ed=$("pEd");if(ed)ed.onclick=()=>formVenda(o);
@@ -1093,7 +1093,7 @@ async function tPecas(){
   const cats=[...new Set(todas().flatMap(p=>[p.cat,...(p.masc||C.ehMasc(p.nome,p.cat)?[C.MASC]:[])]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt"));
   if(ui.pcat!=="Todas"&&!cats.includes(ui.pcat))ui.pcat="Todas";
   $("main").innerHTML=`<div class="box"><div class="row" style="justify-content:space-between"><h2>Peças da loja</h2><button class="btn ${ASS()?"btn-brand":"btn-ghost"} btn-sm" type="button" id="novaPeca">${ASS()?I.plus:I.lock}Nova peça</button></div>
-    <p class="lead">Escolha abaixo como você trabalha. Ligue <b>Pronta entrega</b> nas peças que você tem em mãos${""}. Em <b>Editar</b> você muda o nome e a foto da peça${ASS()?`, e em <b>Nova peça</b> cadastra uma peça sua.`:`. <span class="hint">Cadastrar peças suas é do plano <b>Assinante</b>.</span>`}</p>
+    <p class="lead">Ligue <b>Pronta entrega</b> nas peças que você tem em mãos.</p>
     <div class="field"><span class="flabel">Como você trabalha</span><div class="seg seg-col" id="modo" role="radiogroup" aria-label="Como você trabalha">
       ${C.MODOS_TELA.map(k=>`<button type="button" data-modo="${k}" aria-pressed="${modo()===k}"><b>${MODO_TXT[k][0]}</b><small>${MODO_TXT[k][1]}</small></button>`).join("")}</div>
       <span class="hint" id="modoHint"></span></div>
@@ -1176,10 +1176,10 @@ function massa(){
 }
 function dicaModo(){const el=$("modoHint");if(!el)return;const ids=todas().map(p=>p.id),ocS=new Set(PR.ocultas||[]),peS=new Set(PR.pronta||[]),enS=new Set(PR.encomenda||[]);
   const nLoja=ids.filter(i=>naLoja(i,ocS,peS,enS)).length,pl=n=>n===1?"<b>1</b> peça":`<b>${n}</b> peças`;
-  el.innerHTML=({catalogo:`Sua loja mostra o catálogo inteiro por encomenda (${pl(nLoja)}). As de pronta entrega ganham o selo verde e uma categoria própria.`,
+  el.innerHTML=({catalogo:"",
     encomenda:`Sua loja mostra o catálogo inteiro por encomenda (${pl(nLoja)}), sem pronta entrega.`,
     pronta:nLoja?`Sua loja mostra só ${pl(nLoja)} de pronta entrega.`:`<b style="color:var(--danger)">Sua loja está vazia.</b> Ligue “Pronta entrega” nas peças que você tem em mãos.`,
-    escolhidas:nLoja?`Sua loja mostra ${pl(nLoja)}: as que você marcou como <b>Encomenda</b> e as de <b>Pronta entrega</b>.`:`<b style="color:var(--danger)">Sua loja está vazia.</b> Ligue “Encomenda” ou “Pronta entrega” nas peças que quer vender.`})[modo()]+" Atualizações do catálogo não mudam essa escolha.";}
+    escolhidas:nLoja?`Sua loja mostra ${pl(nLoja)}: as que você marcou como <b>Encomenda</b> e as de <b>Pronta entrega</b>.`:`<b style="color:var(--danger)">Sua loja está vazia.</b> Ligue “Encomenda” ou “Pronta entrega” nas peças que quer vender.`})[modo()];el.hidden=!el.innerHTML;}
 function pecas(){
   segPecas();massa();
   const ids=new Set(todas().map(p=>p.id));
