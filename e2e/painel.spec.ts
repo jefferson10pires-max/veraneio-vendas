@@ -63,7 +63,15 @@ async function entrar(page: Page, email = "rev@teste.com", url = "/painel") {
   await page.getByRole("button", { name: "Entrar" }).click();
 }
 const db = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("fake:db") || "{}"));
-const aba = (page: Page, nome: string) => page.locator("#nav").getByRole("button", { name: nome, exact: true });
+/* menu novo: no celular, Início/Pedidos/Peças/Análises ficam na barra; o resto abre em "Mais" */
+const NO_MAIS: Record<string, string> = { "Preços": "Preços", "Aparência": "Aparência", "Loja": "Dados da loja", "Dados da loja": "Dados da loja", "Avaliações": "Avaliações", "Carrinhos abandonados": "Carrinhos abandonados", "Registrar venda": "Registrar venda" };
+const aba = (page: Page, nome: string): any => {
+  if (nome === "Vendas") nome = "Análises";
+  const bl = nome.match(/^(.*) bloqueada$/);
+  if (bl && NO_MAIS[bl[1]]) return { click: async () => { await page.locator("#nav").getByRole("button", { name: "Mais", exact: true }).click(); await page.locator("#mais").getByRole("button", { name: NO_MAIS[bl[1]] + " bloqueada", exact: true }).click(); } };
+  if (NO_MAIS[nome]) return { click: async () => { await page.locator("#nav").getByRole("button", { name: "Mais", exact: true }).click(); await page.locator("#mais").getByRole("button", { name: new RegExp("^" + NO_MAIS[nome] + "( \\d+)?$") }).click(); } };
+  return page.locator("#nav").getByRole("button", { name: nome, exact: true });
+};
 
 test.describe("P01 entrar e continuar no painel", () => {
   test("P01-H1 entra e abre no Início", async ({ page }) => {
@@ -691,8 +699,8 @@ test.describe("P09 renomear peças da Veraneio", () => {
     await preparar(page, { seed: s });
     await entrar(page);
     await aba(page, "Pedidos").click();
-    await page.getByRole("button", { name: /Enviados/ }).click();
-    await expect(page.locator(".lc").first()).toContainText("1x Colar Lua (Veraneio: Peça 2)");
+    await page.locator("#pL .pitem", { hasText: "Maria" }).click();
+    await expect(page.locator(".pit").first()).toContainText("Colar Lua Veraneio: Peça 2");
     await aba(page, "Preços").click();
     await expect(page.locator(".pr", { hasText: "Colar Lua" }).first()).toBeVisible();
     await page.locator("#fM").fill("60");
@@ -843,7 +851,7 @@ test.describe("S01 segurança no navegador", () => {
     await page.addInitScript(() => { (window as any).__xss = 0; });
     await entrar(page);
     await expect(page.getByText("Link da sua loja")).toBeVisible();
-    await page.locator("#nav").getByRole("button", { name: /^Pedidos/ }).click();
+    await aba(page, "Carrinhos abandonados").click();
     await expect(page.locator(".lc").first()).toContainText("<img src=x onerror=window.__xss=2>");
     await page.locator(".lc").first().hover();
     await page.locator(".lc button, .lc a").first().hover();
@@ -1293,7 +1301,7 @@ test.describe("PG1 o que o plano gratuito libera", () => {
     await expect(page.getByRole("heading", { name: "Seu período gratuito terminou" })).toBeVisible();
     await expect(page.locator("#pubbar")).toBeHidden();
     for (const n of ["Peças", "Preços", "Aparência", "Loja"]) {
-      await page.locator("#nav").getByRole("button", { name: `${n} bloqueada`, exact: true }).click();
+      await aba(page, `${n} bloqueada`).click();
       await expect(page.getByRole("heading", { name: "Seu período gratuito terminou" })).toBeVisible();
       await expect(page.locator("#plist, #npF, #fWa")).toHaveCount(0);
     }
@@ -1521,7 +1529,7 @@ test.describe("PAG1 assinatura paga (Mercado Pago)", () => {
     await page.reload();
     await expect(page.getByRole("heading", { name: "Sua assinatura venceu" })).toBeVisible();
     await expect(page.locator(".plano")).toHaveText("Assinatura vencida");
-    await page.locator("#nav").getByRole("button", { name: "Peças bloqueada", exact: true }).click();
+    await aba(page, "Peças bloqueada").click();
     await expect(page.getByRole("button", { name: /Assinar no cartão/ })).toBeVisible();
     await gravar(page, "planos/u1", { plano: "assinante", origem: "manual", pagoAte: null, primeiroAcesso: { __ts: Date.now() - 90 * dia } });
     await page.reload();
@@ -1805,8 +1813,7 @@ test.describe("AV1 avaliações no painel", () => {
     s["lojas/u1/pub/resumoAvaliacoes"] = { y2: { n: 2, media: 3 } };
     const erros = await preparar(page, { seed: s });
     await entrar(page);
-    await aba(page, "Pedidos").click();
-    await page.getByRole("button", { name: /^Avaliações \(3\)$/ }).click();
+    await aba(page, "Avaliações").click();
     await page.locator("#avs .lc", { hasText: "Ana" }).getByRole("button", { name: "Aprovar" }).click();
     await expect(page.locator("#avs .lc")).toHaveCount(2);
     let d = await db(page);
@@ -1893,17 +1900,16 @@ test.describe("AR1 gerador de arte", () => {
   });
 });
 
-test("AV1-N1 número no ícone de Pedidos soma avaliações pendentes, em qualquer aba", async ({ page }) => {
+test("AV1-N1 número no ícone Mais mostra avaliações pendentes, em qualquer aba", async ({ page }) => {
   const s = seed(10, { "lojas/u1/avaliacoes/AAAAAAAAAAAAAAAAAAA1": { produto: "y2", nome: "Ana", nota: 5, texto: "", status: "pendente", ts: { __ts: 1 } },
     "lojas/u1/avaliacoes/AAAAAAAAAAAAAAAAAAA2": { produto: "y3", nome: "Bia", nota: 4, texto: "", status: "pendente", ts: { __ts: 2 } } });
   const erros = await preparar(page, { seed: s });
   await entrar(page);
   await aba(page, "Peças").click();
-  await expect(aba(page, "Pedidos").locator(".dot")).toHaveText("2");
-  await aba(page, "Pedidos").click();
-  await page.getByRole("button", { name: /^Avaliações \(2\)$/ }).click();
+  await expect(aba(page, "Mais").locator(".dot")).toHaveText("2");
+  await aba(page, "Avaliações").click();
   await page.locator("#avs .lc", { hasText: "Ana" }).getByRole("button", { name: "Aprovar" }).click();
-  await expect(aba(page, "Pedidos").locator(".dot")).toHaveText("1");
+  await expect(aba(page, "Mais").locator(".dot")).toHaveText("1");
   expect(erros).toEqual([]);
 });
 
@@ -1981,7 +1987,7 @@ test.describe("FG1 fim do período grátis (ADM)", () => {
       "planos/u1": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - 2 * dia }, gratisAte: { __ts: Date.now() - 60000 } } }) });
     await entrar(page);
     await expect(page.locator(".plano")).toContainText("Período gratuito encerrado");
-    await expect(page.locator("#nav .lk").first()).toBeVisible();
+    await expect(page.locator("#nav .lk:visible").first()).toBeVisible();
   });
 });
 
@@ -2011,7 +2017,7 @@ test.describe("VT1 vitrine sai do ar dias depois do vencimento", () => {
     await expect(page.locator(".avisovit")).toContainText("fora do ar desde");
     await expect(page.getByRole("button", { name: /Pagar com Pix/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Assinar no cartão/ })).toBeVisible();
-    await page.locator("#nav [data-tab=pecas]").click();
+    await page.locator("#nav [data-tab=pecas]:visible").click();
     await expect(page.locator(".avisovit")).toBeVisible();
     await expect(page.getByRole("button", { name: /Pagar com Pix/ })).toBeEnabled();
   });
@@ -2117,23 +2123,37 @@ test.describe("VD1 aba Vendas", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(erros).toEqual([]);
   });
-  test("VD1-H2 pedido enviado: ✓ Vendido entra no faturamento; Desfazer tira", async ({ page }) => {
+  test("VD1-H2 pedido: ✓ Vendido entra no faturamento; status volta para Novo tira; histórico e linha do tempo", async ({ page }) => {
     const erros = await preparar(page, { seed: sd() });
     await entrar(page);
     await aba(page, "Pedidos").click();
-    await page.getByRole("button", { name: /^Enviados/ }).click();
     await expect(page.getByRole("button", { name: /^Não fechou/ })).toHaveCount(0);
-    await page.getByRole("button", { name: "Vendido: pedido de Cliente L3" }).click();
+    await page.locator("#pEt [data-et=novo]").click();
+    await page.locator("#pL .pitem", { hasText: "Cliente L3" }).click();
+    await expect(page.locator(".tl li.on")).toHaveCount(1);
+    await page.locator("#pPago").click();
     await expect(page.locator("#toast")).toContainText("entrou no faturamento");
+    await expect(page.locator(".tl li.on")).toHaveCount(2);
     let d = await db(page);
-    expect(d["lojas/u1/leads/L3"].venda).toBe("vendido");
+    expect(d["lojas/u1/leads/L3"]).toMatchObject({ venda: "vendido", etapa: "pago" });
     await aba(page, "Vendas").click();
     await expect(page.locator("#kFat")).toHaveText("R$ 339,00");
     await aba(page, "Pedidos").click();
-    await page.locator(".lc", { hasText: "Cliente L3" }).getByRole("button", { name: "Desfazer" }).click();
-    await expect(page.locator(".lc", { hasText: "Cliente L3" }).getByRole("button", { name: "Vendido: pedido de Cliente L3" })).toBeVisible();
+    await page.locator("#pEt [data-et=pago]").click();
+    await page.locator("#pL .pitem", { hasText: "Cliente L3" }).click();
+    await page.locator("#pSt").click();
+    await page.locator("#sfE").selectOption("enviado");
+    await page.locator("#sfO").fill("Rastreio AB123");
+    await page.locator("#sfOk").click();
+    await expect(page.locator(".tl li.on")).toHaveCount(4);
+    await expect(page.locator(".box", { hasText: "Histórico" })).toContainText("Rastreio AB123");
+    await page.locator("#pSt").click();
+    await page.locator("#sfE").selectOption("novo");
+    await page.locator("#sfOk").click();
+    await expect(page.locator("#pPago")).toBeVisible();
     d = await db(page);
     expect(d["lojas/u1/leads/L3"].venda).toBeUndefined();
+    expect(d["lojas/u1/leads/L3"].hist.map((h: any) => h.etapa)).toEqual(["pago", "enviado", "novo"]);
     await aba(page, "Vendas").click();
     await expect(page.locator("#kFat")).toHaveText("R$ 240,00");
     expect(erros).toEqual([]);
@@ -2141,8 +2161,7 @@ test.describe("VD1 aba Vendas", () => {
   test("VD1-H3 registrar venda manual: peça do catálogo + valor livre, desconto, total automático; editar e excluir", async ({ page }) => {
     const erros = await preparar(page, { seed: sd() });
     await entrar(page);
-    await aba(page, "Vendas").click();
-    await page.getByRole("button", { name: "Registrar venda" }).click();
+    await aba(page, "Registrar venda").click();
     await page.getByRole("button", { name: "Registrar venda", exact: true }).last().click(); // sem peça
     await expect(page.locator("#vfE")).toHaveText("Coloque pelo menos uma peça ou um valor livre.");
     await page.locator("#vfQ").fill("Peça 8");
@@ -2162,19 +2181,24 @@ test.describe("VD1 aba Vendas", () => {
     await expect(page.locator("#toast")).toContainText("registrada");
     let d = await db(page), nova = Object.entries(d).find(([k, v]: any) => k.startsWith("lojas/u1/vendas/") && v.cliente === "Bia") as any;
     expect(nova[1]).toMatchObject({ total: esperado, desconto: 5, pagamento: "cartao", origem: "instagram", itens: [{ id: "y8", nome: "Peça 8", q: 2, preco: unit }, { id: "", nome: "Corrente avulsa", q: 1, preco: 25 }] });
-    await expect(page.locator("#vMan")).toContainText("Bia");
+    await expect(page.locator("#pL .pitem", { hasText: "Bia" })).toContainText("Pago");
+    await aba(page, "Análises").click();
     await expect(page.locator(".box", { hasText: "Vendas por origem" })).toContainText("Instagram1");
     // editar: muda o total na mão
-    await page.locator("#vMan .lc", { hasText: "Bia" }).getByRole("button", { name: "Editar" }).click();
+    await aba(page, "Pedidos").click();
+    await page.locator("#pL .pitem", { hasText: "Bia" }).click();
+    await expect(page.locator(".pit")).toHaveCount(2);
+    await page.locator("#pEd").click();
     await page.locator("#vfTot").fill("100");
     await page.locator("#vfOk").click();
     await expect(page.locator("#toast")).toContainText("atualizada");
     d = await db(page);
     expect(d[nova[0]].total).toBe(100);
-    // excluir
-    await page.locator("#vMan .lc", { hasText: "Bia" }).getByRole("button", { name: "Excluir" }).click();
-    await page.locator("#vMan .lc", { hasText: "Bia" }).getByRole("button", { name: "Toque de novo para excluir" }).click();
-    await expect(page.locator("#vMan .lc", { hasText: "Bia" })).toHaveCount(0);
+    // excluir (continua na tela do pedido depois de editar)
+    await expect(page.locator(".ptot")).toContainText("R$ 100,00");
+    await page.locator("#pDel").click();
+    await page.getByRole("button", { name: "Toque de novo para excluir" }).click();
+    await expect(page.locator("#pL .pitem", { hasText: "Bia" })).toHaveCount(0);
     d = await db(page);
     expect(d[nova[0]]).toBeUndefined();
     expect(erros).toEqual([]);

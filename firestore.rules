@@ -333,7 +333,9 @@ service cloud.firestore {
       // Vendas registradas à mão pela revendedora (WhatsApp, presencial, Instagram…): só ela lê e grava
       match /vendas/{id} {
         function vendaOk(d) {
-          return d.keys().hasOnly(['data', 'cliente', 'tel', 'itens', 'subtotal', 'desconto', 'total', 'pagamento', 'origem', 'obs', 'criadoEm', 'em'])
+          return d.keys().hasOnly(['data', 'cliente', 'tel', 'itens', 'subtotal', 'desconto', 'total', 'pagamento', 'origem', 'obs', 'etapa', 'hist', 'criadoEm', 'em'])
+            && d.get('etapa', 'pago') in ['novo', 'pago', 'separacao', 'enviado', 'entregue', 'cancelado']
+            && d.get('hist', []) is list && d.get('hist', []).size() <= 30
             && d.data is timestamp
             && d.itens is list && d.itens.size() >= 1 && d.itens.size() <= 50
             && d.total is number && d.total > 0 && d.total <= 1000000
