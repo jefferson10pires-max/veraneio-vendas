@@ -508,7 +508,8 @@ test(`R99 as ${GRAV.reduce((n, g) => n + g.log.length, 0)} gravações feitas pe
     const ids = {};
     for (const w of g.log) {
       let p = w.path.replace(/\/dias\/\d{4}-\d{2}-\d{2}$/, `/dias/${hoje()}`);
-      p = p.replace(/(\/leads\/)([^/]+)$/, (m, a, id) => a + (ids[id] ||= (id + "A".repeat(20)).replace(/[^A-Za-z0-9]/g, "A").slice(0, 20)));
+      // pedidos criados pelo app ganham id de 20 letras; os que já vieram prontos no teste (seed) mantêm o id
+      if (!(w.path in g.seed)) p = p.replace(/(\/leads\/)([^/]+)$/, (m, a, id) => a + (ids[id] ||= (id + "A".repeat(20)).replace(/[^A-Za-z0-9]/g, "A").slice(0, 20)));
       let data = w.data ? gravar(w.data) : null;
       if (data && /\/dias\//.test(p) && data.data) data.data = hoje();
       const db = w.uid ? env.authenticatedContext(w.uid).firestore() : env.unauthenticatedContext().firestore();
