@@ -80,11 +80,12 @@ a{color:inherit}
 .vrh:focus-visible{outline:2px solid var(--brand);border-radius:8px}.vrh .pos{font-weight:700;color:var(--muted)}.vr:nth-child(-n+3) .pos{color:var(--brand)}
 .vrh .nm{min-width:0}.vrh .nm b,.vrh .nm small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vrh .nm small,.vrh .vv small{color:var(--muted);font-size:12px}
 .vrh .vv{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:2px}.vrh .vv b{font-size:15px}
+@media(max-width:560px){.vrh{grid-template-columns:30px minmax(0,1fr)}.vrh .vv{grid-column:2;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:4px 10px;text-align:left}}
 .vdet{padding:0 4px 12px 52px;display:flex;flex-direction:column;gap:6px}.vlin{display:flex;justify-content:space-between;gap:10px;font-size:13.5px}.vlin small{display:block;color:var(--muted);font-size:12px}.vlin b{white-space:nowrap}
 .vlist{display:flex;flex-direction:column}.vlist>div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}.vlist>div:last-child{border:0}
 .kpi{background:var(--bg);border-radius:12px;padding:12px 14px;min-width:0}
 .kpi span{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.kpi b{display:block;font-size:24px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi b{display:block;font-size:clamp(17px,4.6vw,24px);font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi small{font-size:12px;color:var(--muted)}
 .kpi.alert b{color:var(--danger)}
 .profit{color:var(--ok)}
@@ -187,8 +188,8 @@ a{color:inherit}
 .rescard .h .logo{width:42px;height:42px;font-size:20px}
 .rescard .h b{display:block;font-size:16px;line-height:1.2}
 .rescard .mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.rescard .mini div{background:var(--bg);border-radius:10px;padding:8px;text-align:center;min-width:0}
-.rescard .mini b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rescard .mini div{background:var(--bg);border-radius:10px;padding:8px 3px;text-align:center;min-width:0}
+.rescard .mini b{display:block;font-size:clamp(12px,3.2vw,15px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rescard .mini span{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .pill.ativa{background:color-mix(in srgb,var(--ok) 13%,transparent);color:var(--ok)}
 .pill.pl-assinante{background:color-mix(in srgb,var(--brand) 13%,transparent);color:var(--brand)}
@@ -572,7 +573,7 @@ function tRes(){
 function resCard(l){const a=ag(l.uid);return `<div class="rescard">
   <div class="h"><span class="logo" style="background:${corOk(l.cor)}">${/^(data:image\/|https:)/i.test(String(l.logo||""))?`<img alt="" src="${esc(l.logo)}">`:esc(initials(l.nome))}</span>
     <div style="flex:1;min-width:0"><b>${esc(l.nome)}</b><span class="hint">${esc([l.resp,l.cidade].filter(Boolean).join(" · "))}</span></div><span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="pill ${esc(l.status)}">${l.status==="ativa"?"Ativa":"Pausada"}</span>${pillPlano(l.uid)}</span></div>
-  <div class="mini"><div><b class="num">${int(a.acessos)}</b><span>Acessos</span></div><div><b class="num">${a.pedidos}</b><span>Pedidos</span></div><div><b class="num">${a.aband}</b><span>Abandon.</span></div><div><b class="num">${a.valor>=1000?"R$ "+(a.valor/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":brl(Math.round(a.valor)).replace(",00","")}</b><span>Vendas</span></div></div>
+  <div class="mini"><div><b class="num">${int(a.acessos)}</b><span>Acessos</span></div><div><b class="num">${a.pedidos}</b><span>Pedidos</span></div><div><b class="num">${a.aband}</b><span>Abandon.</span></div><div><b class="num">${a.valor>=1000?"R$ "+(a.valor/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":brl(Math.round(a.valor)).replace(",00","")}</b><span>Em pedidos</span></div></div>
   ${linhaAssinatura(l.uid)}
   <div class="hint">${(PLANOS[l.uid]||{}).primeiroAcesso?`1º acesso em ${dataBR(PLANOS[l.uid].primeiroAcesso)}${planoDe(l.uid)==="gratuito"&&!sit(l.uid).gratisAte?` (${diasDesde(PLANOS[l.uid].primeiroAcesso)} dias${resta(l.uid)===null?"":resta(l.uid)>0?` · faltam ${resta(l.uid)}`:resta(l.uid)===0?" · encerrou hoje":` · encerrou há ${-resta(l.uid)}`})`:""}`:"Ainda não acessou o painel"}${txtFimGratis(l.uid)} · ${ultimoTxt(l.ultimoAcesso)} · /${esc(l.slug)}</div>
   <div class="row"><a class="btn btn-ghost btn-sm" href="/${esc(l.slug)}" target="_blank" rel="noopener">Ver loja</a><button class="btn btn-ghost btn-sm" type="button" data-cp="${esc(l.uid)}">${I.copy}Link</button>
