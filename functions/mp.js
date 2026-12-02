@@ -102,7 +102,7 @@ export function criarAssinaturas(deps) {
       const semVenc = plano.plano === "assinante" && plano.pagoAte == null && (plano.origem || "manual") === "manual";
       const novo = semVenc ? null : novoPagoAte({ atual: plano.pagoAte, tipo, dataPagamento, agora: agora() });
       t.set(`planos/${uid}`, { plano: "assinante", origem: semVenc ? "manual" : tipo, pagoAte: novo == null ? null : ts(novo), mudadoEm: ts(agora()) }, { merge: true });
-      t.set(pPath, { ...extra, tipo, valor: valor ?? pag.valor ?? null, status: "approved", aplicado: true, aplicadoEm: ts(agora()) }, { merge: true });
+      t.set(pPath, { ...extra, tipo, valor: valor ?? pag.valor ?? null, status: "approved", aplicado: true, aplicadoEm: ts(agora()), pagoEm: ts(dataPagamento || agora()) }, { merge: true });
       return true;
     });
   }

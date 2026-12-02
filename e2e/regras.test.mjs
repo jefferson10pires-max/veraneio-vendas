@@ -478,6 +478,16 @@ test("R38 ADM lê as vendas de todas as lojas (collectionGroup); revendedora e v
   await assertFails(getDocs(collectionGroup(visitante(), "vendas")));
 });
 
+test("R39 ADM lê os pagamentos de assinatura de todas as lojas; revendedora só os dela; ninguém grava", async () => {
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), "assinaturas/outra/pagamentos/p1"), { tipo: "pix", valor: 29.9, status: "approved", aplicado: true }); await setDoc(doc(c.firestore(), "assinaturas/rev/pagamentos/p2"), { tipo: "pix", valor: 29.9, status: "approved", aplicado: true }); });
+  await assertSucceeds(getDocs(collectionGroup(adm(), "pagamentos")));
+  await assertFails(getDocs(collectionGroup(rev(), "pagamentos")));
+  await assertFails(getDocs(collectionGroup(visitante(), "pagamentos")));
+  await assertSucceeds(getDoc(doc(rev(), "assinaturas/rev/pagamentos/p2")));
+  await assertFails(getDoc(doc(rev(), "assinaturas/outra/pagamentos/p1")));
+  await assertFails(setDoc(doc(adm(), "assinaturas/rev/pagamentos/p3"), { tipo: "pix", valor: 1 }));
+});
+
 // --- R99: tudo que o app gravou nos testes do painel/ADM (e2e/escritas-gravadas.json, gerado por `npm test`)
 // é reproduzido aqui com as regras reais. Pega casos em que o app grava algo que as regras recusam.
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

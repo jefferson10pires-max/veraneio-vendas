@@ -379,5 +379,6 @@ service cloud.firestore {
     match /{path=**}/dias/{dia} { allow read: if isAdmin(); }
     match /{path=**}/leads/{id} { allow read: if isAdmin(); }
     match /{path=**}/vendas/{id} { allow read: if isAdmin(); }
+    match /{path=**}/pagamentos/{id} { allow read: if isAdmin(); }
   }
 }

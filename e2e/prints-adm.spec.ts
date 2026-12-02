@@ -20,6 +20,12 @@ function seed() {
       if (j % 2) d[`lojas/${u}/leads/L${j}`] = { nome: ["Ana", "Bia", "Carla", "Duda", "Eva"][j % 5] + " " + ["Souza", "Lima", "Alves"][j % 3], tel: "22988887777", uid: u, status: "enviado", venda: "vendido", etapa: "pago", ts: { __ts: ag - (j * 2 + 1) * dia }, itens: it, total: tot };
       else d[`lojas/${u}/vendas/V${j}`] = { data: { __ts: ag - (j * 2 + 1) * dia }, cliente: ["Renata", "Paula", "Júlia", "Lara"][j % 4], tel: "", itens: it, subtotal: tot, desconto: 0, total: tot, pagamento: "pix", origem: ["whatsapp", "presencial", "instagram"][j % 3], obs: "", etapa: "entregue" }; }
   });
+  d["lojas/u1"].criadoEm = { __ts: ag - 70 * dia }; d["planos/u1"] = { plano: "assinante", origem: "pix", pagoAte: { __ts: ag + 22 * dia }, primeiroAcesso: { __ts: ag - 65 * dia }, mudadoEm: { __ts: ag - 8 * dia } };
+  [[-38, "a"], [-8, "b"]].forEach(([dd, k]) => d[`assinaturas/u1/pagamentos/1${k}`] = { tipo: "pix", valor: 29.9, status: "approved", aplicado: true, criadoEm: { __ts: ag + (dd as number) * dia }, pagoEm: { __ts: ag + (dd as number) * dia + 36e5 }, aplicadoEm: { __ts: ag + (dd as number) * dia + 36e5 } });
+  d["assinaturas/u1/pagamentos/1c"] = { tipo: "pix", valor: 29.9, status: "cancelled", criadoEm: { __ts: ag - 9 * dia } };
+  d["planos/u2"] = { plano: "assinante", origem: "cartao", pagoAte: { __ts: ag + 26 * dia }, primeiroAcesso: { __ts: ag - 40 * dia } };
+  d["assinaturas/u2"] = { cartao: { id: "pre9", status: "authorized", valor: 29.9, desde: { __ts: ag - 4 * dia }, proxima: { __ts: ag + 26 * dia } } };
+  d["assinaturas/u2/pagamentos/9001"] = { tipo: "cartao", valor: 29.9, status: "approved", aplicado: true, pagoEm: { __ts: ag - 4 * dia }, aplicadoEm: { __ts: ag - 4 * dia } };
   return d;
 }
 const O = "/home/claude/prints-adm/";
@@ -42,6 +48,15 @@ test("adm", async ({ page }) => {
     await page.screenshot({ path: O + nome + "-2-vendas-loja.png" });
     await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click(); await page.waitForTimeout(500);
     await page.screenshot({ path: O + nome + "-3-revendedoras.png" });
+    await page.locator(".rescard", { hasText: "Bella Semijoias" }).scrollIntoViewIfNeeded(); await page.mouse.wheel(0, -60); await page.waitForTimeout(300);
+    await page.screenshot({ path: O + nome + "-7-cartao-loja.png" });
+    await page.getByRole("button", { name: "Assinatura de Bella Semijoias" }).click(); await page.waitForTimeout(400);
+    await page.screenshot({ path: O + nome + "-8-assinatura.png" });
+    if (nome === "cel") { await page.locator("#sheet .sh-body").evaluate((e) => e.scrollTo(0, 9999)); await page.waitForTimeout(300); await page.screenshot({ path: O + "cel-9-assinatura-pagamentos.png" }); }
+    await page.locator("#sheet [data-x]").click();
+    await page.getByRole("button", { name: "Assinatura de Ateliê da Rô" }).click(); await page.waitForTimeout(400);
+    await page.screenshot({ path: O + nome + "-10-assinatura-cartao.png" });
+    await page.locator("#sheet [data-x]").click();
     if (nome === "cel") {
       await page.getByRole("button", { name: "Fim do grátis (todas)" }).click(); await page.waitForTimeout(400); await page.screenshot({ path: O + "cel-4-fim-gratis.png" }); await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Planos e cobrança" }).click(); await page.waitForTimeout(400); await page.screenshot({ path: O + "cel-5-planos.png" }); await page.keyboard.press("Escape");

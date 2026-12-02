@@ -1450,7 +1450,7 @@ test.describe("PAG1 assinatura paga (Mercado Pago)", () => {
     const p = (await db(page))["planos/u1"];
     expect(p).toMatchObject({ plano: "assinante", origem: "manual" });
     expect(p.pagoAte.__ts).toBeGreaterThan(Date.now() + 59 * dia);
-    await expect(page.locator(".rescard").first()).toContainText(`Assinante (manual) · pago até ${futuro.toLocaleDateString("pt-BR")}`);
+    await expect(page.locator(".rescard").first()).toContainText(`Assinante (manual) · vence ${futuro.toLocaleDateString("pt-BR")} (em `);
     expect(erros).toEqual([]);
   });
 
@@ -1952,13 +1952,13 @@ test.describe("FG1 fim do período grátis (ADM)", () => {
     await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click();
     await page.getByRole("button", { name: "Prazo grátis de Kailane Joias" }).click();
     await expect(page.locator("#fgf")).toContainText("30 dias desde o 1º acesso");
-    await page.locator("#fgD").fill("2026-12-01");
+    await page.locator("#fgD").fill("2030-03-01"); // data futura fixa (o +dias soma a partir de hoje se a data já passou)
     await page.getByRole("button", { name: "+30 dias" }).click();
-    await expect(page.locator("#fgD")).toHaveValue("2026-12-31");
+    await expect(page.locator("#fgD")).toHaveValue("2030-03-31");
     await page.getByRole("button", { name: "Salvar prazo" }).click();
-    await expect(page.locator("#toast")).toContainText("grátis até 31/12/2026");
+    await expect(page.locator("#toast")).toContainText("grátis até 31/03/2030");
     let d = await db(page);
-    expect(d["planos/u1"].gratisAte.__ts ?? d["planos/u1"].gratisAte).toBe(fimDia(2026, 12, 31));
+    expect(d["planos/u1"].gratisAte.__ts ?? d["planos/u1"].gratisAte).toBe(fimDia(2030, 3, 31));
     // diminuir para ontem: encerra
     await page.getByRole("button", { name: "Prazo grátis de Kailane Joias" }).click();
     const ontem = new Date(Date.now() - dia), v = `${ontem.getFullYear()}-${String(ontem.getMonth() + 1).padStart(2, "0")}-${String(ontem.getDate()).padStart(2, "0")}`;
@@ -2293,6 +2293,61 @@ test.describe("CA1 calculadora", () => {
     await expect(page.locator("#cOut")).toContainText("Preencha os custos");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(Object.keys(await db(page)).some((k) => k.includes("calc"))).toBe(false);
+    expect(erros).toEqual([]);
+  });
+});
+
+test.describe("AS1 ficha da assinatura no ADM", () => {
+  test("AS1-H1 mostra 1º acesso, cadastro, forma de pagamento, dia que pagou, vencimento, cartão e histórico", async ({ page }) => {
+    const ag = Date.now(), DIA = 864e5;
+    const erros = await preparar(page, { seed: seed(10, {
+      "lojas/u1": { nome: "Kailane Joias", slug: "kailane-joias", cor: "#043034", status: "ativa", whats: "22999990000", criadoEm: { __ts: ag - 60 * DIA } },
+      "planos/u1": { plano: "assinante", origem: "pix", pagoAte: { __ts: ag + 20 * DIA }, primeiroAcesso: { __ts: ag - 50 * DIA }, mudadoEm: { __ts: ag - 10 * DIA } },
+      "assinaturas/u1/pagamentos/111": { tipo: "pix", valor: 29.9, status: "approved", aplicado: true, criadoEm: { __ts: ag - 41 * DIA }, aplicadoEm: { __ts: ag - 41 * DIA } },
+      "assinaturas/u1/pagamentos/222": { tipo: "pix", valor: 29.9, status: "approved", aplicado: true, criadoEm: { __ts: ag - 10 * DIA }, pagoEm: { __ts: ag - 10 * DIA }, aplicadoEm: { __ts: ag - 10 * DIA } },
+      "assinaturas/u1/pagamentos/333": { tipo: "pix", valor: 29.9, status: "cancelled", criadoEm: { __ts: ag - 12 * DIA } },
+      "lojas/u2": { nome: "Bella Cartão", slug: "bella-cartao", cor: "#7a1030", status: "ativa", whats: "22999990001" },
+      "slugs/bella-cartao": { uid: "u2" }, "contas/u2": { email: "bella@teste.com" },
+      "planos/u2": { plano: "assinante", origem: "cartao", pagoAte: { __ts: ag + 25 * DIA }, primeiroAcesso: { __ts: ag - 30 * DIA } },
+      "assinaturas/u2": { cartao: { id: "pre9", status: "authorized", valor: 29.9, desde: { __ts: ag - 5 * DIA }, proxima: { __ts: ag + 25 * DIA } } },
+      "assinaturas/u2/pagamentos/9001": { tipo: "cartao", valor: 29.9, status: "approved", aplicado: true, pagoEm: { __ts: ag - 5 * DIA }, aplicadoEm: { __ts: ag - 5 * DIA } },
+      "lojas/u3": { nome: "Manual Joias", slug: "manual-joias", cor: "#2f4858", status: "ativa", whats: "22999990002" },
+      "slugs/manual-joias": { uid: "u3" }, "contas/u3": { email: "manual@teste.com" },
+      "planos/u3": { plano: "assinante", origem: "manual", pagoAte: null, primeiroAcesso: { __ts: ag - 3 * DIA } },
+    }) });
+    await page.goto("/adm");
+    await page.getByLabel("E-mail").fill("adm@teste.com"); await page.getByLabel("Senha").fill("senha123");
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click();
+    const br = (ms: number) => new Date(ms).toLocaleDateString("pt-BR");
+    const card = page.locator(".rescard", { hasText: "Kailane Joias" });
+    await expect(card).toContainText(`Assinante (Pix) · pagou R$ 29,90 em ${br(ag - 10 * DIA)} · vence ${br(ag + 20 * DIA)} (em 20 dias)`);
+    await page.getByRole("button", { name: "Assinatura de Kailane Joias" }).click();
+    const f = page.locator("#sheet");
+    await expect(f).toContainText("Assinante em dia");
+    await expect(f).toContainText("Pix (paga mês a mês pelo painel)");
+    await expect(f.locator(".kv", { hasText: "Cadastrada em" })).toContainText(br(ag - 60 * DIA));
+    await expect(f.locator(".kv", { hasText: "1º acesso ao painel" })).toContainText(br(ag - 50 * DIA));
+    await expect(f.locator(".kv", { hasText: "1º pagamento" })).toContainText(br(ag - 41 * DIA));
+    await expect(f.locator(".kv", { hasText: "Último pagamento" })).toContainText(`${br(ag - 10 * DIA)} · Pix · R$ 29,90`);
+    await expect(f.locator(".kv", { hasText: "Total pago" })).toContainText("R$ 59,80 em 2 pagamentos");
+    await expect(f.locator(".pgl")).toHaveCount(3);
+    await expect(f.locator(".pgl", { hasText: "Cancelado/expirou" })).toContainText("Gerado em");
+    await expect(f.locator(".kv", { hasText: "Vitrine sai do ar em" })).toBeVisible();
+    await page.locator("#sheet [data-x]").click();
+    await page.getByRole("button", { name: "Assinatura de Bella Cartão" }).click();
+    await expect(f).toContainText("Cartão de crédito (cobrança automática todo mês)");
+    await expect(f.locator(".kv", { hasText: "Status" })).toContainText("Ativo (cobrança automática)");
+    await expect(f.locator(".kv", { hasText: "Próxima cobrança" })).toContainText(br(ag + 25 * DIA));
+    await expect(f.locator(".kv", { hasText: "Assinou em" })).toContainText(br(ag - 5 * DIA));
+    await page.locator("#sheet [data-x]").click();
+    await page.getByRole("button", { name: "Assinatura de Manual Joias" }).click();
+    await expect(f).toContainText("Assinante sem vencimento");
+    await expect(f).toContainText("Manual (marcada pelo ADM, paga por fora)");
+    await expect(f).toContainText("o pagamento foi por fora");
+    await page.locator("#sheet [data-x]").click();
+    await page.getByRole("button", { name: "Assinatura de Kailane Joias" }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(erros).toEqual([]);
   });
 });

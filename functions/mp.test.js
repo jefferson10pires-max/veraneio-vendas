@@ -97,6 +97,7 @@ test("cartão: cria assinatura recorrente com valor do banco, libera provisório
   assert.equal(await s.aviso("subscription_authorized_payment", "77"), "cartao_aplicado");
   assert.equal(banco["planos/u1"].pagoAte, maisMeses(AGORA) + DIA); // mesma cobrança não soma
   assert.equal(banco["assinaturas/u1/pagamentos/9001"].aplicado, true);
+  assert.ok(typeof banco["assinaturas/u1/pagamentos/9001"].pagoEm === "number"); // dia do pagamento, para o ADM
 });
 
 test("cobrança de assinatura que não é a guardada para a revendedora é ignorada", async () => {
