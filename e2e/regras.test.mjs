@@ -479,7 +479,7 @@ test("R38 ADM lê as vendas de todas as lojas (collectionGroup); revendedora e v
 });
 
 test("R39 ADM lê os pagamentos de assinatura de todas as lojas; revendedora só os dela; ninguém grava", async () => {
-  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), "assinaturas/outra/pagamentos/p1"), { tipo: "pix", valor: 29.9, status: "approved", aplicado: true }); await setDoc(doc(c.firestore(), "assinaturas/rev/pagamentos/p2"), { tipo: "pix", valor: 29.9, status: "approved", aplicado: true }); });
+  await env.withSecurityRulesDisabled(async (c) => { const f = c.firestore(); await setDoc(doc(f, "assinaturas/outra/pagamentos/p1"), { tipo: "pix", valor: 29.9, status: "approved", aplicado: true }); await setDoc(doc(f, "assinaturas/rev/pagamentos/p2"), { tipo: "pix", valor: 29.9, status: "approved", aplicado: true }); });
   await assertSucceeds(getDocs(collectionGroup(adm(), "pagamentos")));
   await assertFails(getDocs(collectionGroup(rev(), "pagamentos")));
   await assertFails(getDocs(collectionGroup(visitante(), "pagamentos")));
