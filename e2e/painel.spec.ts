@@ -1213,9 +1213,11 @@ test.describe("PL1 plano de acesso (gratuito / assinante)", () => {
     await expect(c.locator(".pill.pl-gratuito")).toHaveText("Gratuito");
     await expect(c).toContainText(/1º acesso em \d{2}\/\d{2}\/\d{4} \(5 dias\)/);
     await c.getByRole("button", { name: "Tornar assinante" }).click();
+    await page.getByLabel("Registrar o pagamento de hoje").uncheck();
+    await page.getByLabel("Sem vencimento").check();
     await page.getByRole("button", { name: "Marcar como assinante" }).click();
     await expect.poll(async () => (await db(page))["planos/u1"].plano).toBe("assinante");
-    expect((await db(page))["planos/u1"]).toMatchObject({ origem: "manual", pagoAte: null });
+    expect((await db(page))["planos/u1"]).toMatchObject({ origem: "manual", pagoAte: null, manualForma: "pix" });
     await expect(page.locator(".rescard").first().locator(".pill.pl-assinante")).toHaveText("Assinante");
     await page.locator("#rst").selectOption("gratuito");
     await expect(page.locator(".rescard")).toHaveCount(0);
@@ -1324,6 +1326,7 @@ test.describe("PG1 o que o plano gratuito libera", () => {
     expect(itens.some((x: any) => x.proprio)).toBe(false);
     expect(itens.length).toBeGreaterThan(0);
     await page.locator(".rescard").first().getByRole("button", { name: "Tornar assinante" }).click();
+    await page.getByLabel("Registrar o pagamento de hoje").uncheck();
     await page.getByRole("button", { name: "Marcar como assinante" }).click();
     await expect(page.locator("#toast")).toContainText("agora é assinante");
     itens = catalogo(await db(page));
@@ -1439,18 +1442,18 @@ test.describe("PAG1 assinatura paga (Mercado Pago)", () => {
     await entrar(page, "adm@teste.com", "/adm");
     await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click();
     await page.locator(".rescard").first().getByRole("button", { name: "Tornar assinante" }).click();
-    await page.getByLabel("Até a data").check();
-    await page.getByLabel("Pago até").fill("2020-01-01");
+    await page.getByLabel("Registrar o pagamento de hoje").uncheck();
+    await page.getByLabel("Data de vencimento").fill("2020-01-01");
     await page.getByRole("button", { name: "Marcar como assinante" }).click();
-    await expect(page.locator("#asE")).toContainText("a partir de hoje");
+    await expect(page.locator("#asE")).toContainText("depois de hoje");
     const futuro = new Date(Date.now() + 60 * dia), iso = `${futuro.getFullYear()}-${String(futuro.getMonth() + 1).padStart(2, "0")}-${String(futuro.getDate()).padStart(2, "0")}`;
-    await page.getByLabel("Pago até").fill(iso);
+    await page.getByLabel("Data de vencimento").fill(iso);
     await page.getByRole("button", { name: "Marcar como assinante" }).click();
     await expect(page.locator("#toast")).toContainText("agora é assinante até");
     const p = (await db(page))["planos/u1"];
     expect(p).toMatchObject({ plano: "assinante", origem: "manual" });
     expect(p.pagoAte.__ts).toBeGreaterThan(Date.now() + 59 * dia);
-    await expect(page.locator(".rescard").first()).toContainText(`Assinante (manual) · vence ${futuro.toLocaleDateString("pt-BR")} (em `);
+    await expect(page.locator(".rescard").first()).toContainText(`Assinante (manual · Pix direto) · vence ${futuro.toLocaleDateString("pt-BR")} (em `);
     expect(erros).toEqual([]);
   });
 
@@ -2343,10 +2346,78 @@ test.describe("AS1 ficha da assinatura no ADM", () => {
     await page.locator("#sheet [data-x]").click();
     await page.getByRole("button", { name: "Assinatura de Manual Joias" }).click();
     await expect(f).toContainText("Assinante sem vencimento");
-    await expect(f).toContainText("Manual (marcada pelo ADM, paga por fora)");
-    await expect(f).toContainText("o pagamento foi por fora");
+    await expect(f).toContainText("Manual · paga no particular");
+    await expect(f).toContainText("Nenhum pagamento lançado");
     await page.locator("#sheet [data-x]").click();
     await page.getByRole("button", { name: "Assinatura de Kailane Joias" }).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(erros).toEqual([]);
+  });
+});
+
+test.describe("AS2 assinatura manual (paga no particular)", () => {
+  test("AS2-H1 torna assinante com forma, data de entrada, mensalidade e vencimento; registra pagamento que renova; edita; exclui pagamento; filtro", async ({ page }) => {
+    const DIA = 864e5, br = (ms: number) => new Date(ms).toLocaleDateString("pt-BR");
+    const iso = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const erros = await preparar(page, { seed: seed(20, { "planos/u1": { plano: "gratuito", primeiroAcesso: { __ts: Date.now() - 40 * DIA } } }) });
+    await entrar(page, "adm@teste.com", "/adm");
+    await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click();
+    await page.locator(".rescard").first().getByRole("button", { name: "Tornar assinante" }).click();
+    await page.getByLabel("Forma de pagamento").selectOption("dinheiro");
+    await page.getByLabel("Assinante desde").fill(iso(Date.now() + 5 * DIA));
+    await page.getByLabel("Mensalidade combinada (R$)").fill("35");
+    const v1 = Date.now() + 20 * DIA;
+    await page.getByLabel("Data de vencimento").fill(iso(v1));
+    await page.getByRole("button", { name: "Marcar como assinante" }).click();
+    await expect(page.locator("#asE")).toContainText("até hoje");
+    await page.getByLabel("Assinante desde").fill(iso(Date.now() - 10 * DIA));
+    await page.getByRole("button", { name: "Marcar como assinante" }).click();
+    await expect(page.locator("#toast")).toContainText(`agora é assinante até ${br(v1)}`);
+    let d = await db(page);
+    expect(d["planos/u1"]).toMatchObject({ plano: "assinante", origem: "manual", manualForma: "dinheiro", manualValor: 35 });
+    const mans = () => Object.keys(d).filter((k) => k.startsWith("planos/u1/manuais/"));
+    expect(mans().length).toBe(1); // pagamento de hoje registrado
+    const card = page.locator(".rescard").first();
+    await expect(card).toContainText(`Assinante (manual · Dinheiro) · pagou R$ 35,00 em ${br(Date.now())} · vence ${br(v1)}`);
+    await page.locator("#rst").selectOption("manual");
+    await expect(page.locator(".rescard")).toHaveCount(1);
+    // ficha
+    await card.getByRole("button", { name: /^Assinatura de/ }).click();
+    const f = page.locator("#sheet");
+    await expect(f.locator(".kv", { hasText: "Forma de pagamento" })).toContainText("Manual · Dinheiro");
+    await expect(f.locator(".kv", { hasText: "Assinante desde" })).toContainText(br(Date.now() - 10 * DIA));
+    await expect(f.locator(".kv", { hasText: "Valor da mensalidade" })).toContainText("R$ 35,00 (combinado)");
+    // registrar pagamento: vencimento já vem +1 mês
+    await page.getByRole("button", { name: "Registrar pagamento" }).click();
+    await expect(page.getByLabel("Valor (R$)")).toHaveValue("35,00");
+    const venc2 = await page.getByLabel("Novo vencimento").inputValue();
+    expect(new Date(venc2 + "T12:00:00").getTime()).toBeGreaterThan(v1 + 27 * DIA);
+    await page.getByLabel("Valor (R$)").fill("70");
+    await page.getByLabel("Forma", { exact: true }).selectOption("pix");
+    await page.getByLabel("Observação (só o ADM vê)").fill("pagou 2 meses");
+    await page.getByRole("button", { name: "Registrar", exact: true }).click();
+    await expect(page.locator("#toast")).toContainText("Pagamento registrado · vence");
+    await expect(f.locator(".kv", { hasText: "Total pago" })).toContainText("R$ 105,00 em 2 pagamentos");
+    await expect(f.locator(".pgl", { hasText: "pagou 2 meses" })).toContainText("Pix direto · R$ 70,00");
+    d = await db(page);
+    expect(mans().length).toBe(2);
+    expect(d["planos/u1"].pagoAte.__ts).toBeGreaterThan(v1 + 27 * DIA);
+    // editar: muda forma e põe sem vencimento
+    await page.getByRole("button", { name: "Editar assinatura" }).click();
+    await page.getByLabel("Forma de pagamento").selectOption("transferencia");
+    await page.getByLabel("Sem vencimento").check();
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.locator("#toast")).toContainText("Assinatura atualizada");
+    await expect(f.locator(".kv", { hasText: "Situação" }).first()).toContainText("Assinante sem vencimento");
+    await expect(f.locator(".kv", { hasText: "Forma de pagamento" })).toContainText("Transferência");
+    // excluir um pagamento (2 toques)
+    const lin = f.locator(".pgl", { hasText: "pagou 2 meses" });
+    await lin.getByRole("button", { name: "Excluir" }).click();
+    await lin.getByRole("button", { name: "Toque de novo para excluir" }).click();
+    await expect(f.locator(".kv", { hasText: "Total pago" })).toContainText("R$ 35,00 em 1 pagamento");
+    d = await db(page);
+    expect(mans().length).toBe(1);
+    expect(d["planos/u1"]).toMatchObject({ manualForma: "transferencia", pagoAte: null });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(erros).toEqual([]);
   });

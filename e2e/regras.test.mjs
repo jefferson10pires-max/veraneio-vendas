@@ -488,6 +488,22 @@ test("R39 ADM lê os pagamentos de assinatura de todas as lojas; revendedora só
   await assertFails(setDoc(doc(adm(), "assinaturas/rev/pagamentos/p3"), { tipo: "pix", valor: 1 }));
 });
 
+test("R40 assinatura manual: ADM grava forma, desde e valor, e lança pagamentos; revendedora não lê nem grava os pagamentos", async () => {
+  await assertSucceeds(setDoc(doc(adm(), "planos/rev"), { plano: "assinante", origem: "manual", pagoAte: Timestamp.now(), manualForma: "pix", manualDesde: Timestamp.now(), manualValor: 29.9 }));
+  await assertFails(setDoc(doc(adm(), "planos/rev"), { plano: "assinante", origem: "manual", manualForma: "bitcoin" }));
+  await assertFails(setDoc(doc(adm(), "planos/rev"), { plano: "assinante", origem: "manual", manualValor: -1 }));
+  await assertFails(updateDoc(doc(rev(), "planos/rev"), { manualValor: 1 }));
+  const p = { data: Timestamp.now(), valor: 29.9, forma: "dinheiro", obs: "", criadoEm: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(adm(), "planos/rev/manuais/abc123def"), p));
+  await assertFails(setDoc(doc(adm(), "planos/rev/manuais/abc123deg"), { ...p, valor: 0 }));
+  await assertFails(setDoc(doc(adm(), "planos/rev/manuais/abc123deh"), { ...p, extra: 1 }));
+  await assertFails(setDoc(doc(rev(), "planos/rev/manuais/abc123dei"), p));
+  await assertFails(getDoc(doc(rev(), "planos/rev/manuais/abc123def")));
+  await assertSucceeds(getDocs(collectionGroup(adm(), "manuais")));
+  await assertFails(getDocs(collectionGroup(rev(), "manuais")));
+  await assertSucceeds(deleteDoc(doc(adm(), "planos/rev/manuais/abc123def")));
+});
+
 // --- R99: tudo que o app gravou nos testes do painel/ADM (e2e/escritas-gravadas.json, gerado por `npm test`)
 // é reproduzido aqui com as regras reais. Pega casos em que o app grava algo que as regras recusam.
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

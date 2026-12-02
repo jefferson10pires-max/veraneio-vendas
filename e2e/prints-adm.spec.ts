@@ -26,6 +26,8 @@ function seed() {
   d["planos/u2"] = { plano: "assinante", origem: "cartao", pagoAte: { __ts: ag + 26 * dia }, primeiroAcesso: { __ts: ag - 40 * dia } };
   d["assinaturas/u2"] = { cartao: { id: "pre9", status: "authorized", valor: 29.9, desde: { __ts: ag - 4 * dia }, proxima: { __ts: ag + 26 * dia } } };
   d["assinaturas/u2/pagamentos/9001"] = { tipo: "cartao", valor: 29.9, status: "approved", aplicado: true, pagoEm: { __ts: ag - 4 * dia }, aplicadoEm: { __ts: ag - 4 * dia } };
+  d["planos/u5"] = { plano: "assinante", origem: "manual", manualForma: "pix", manualValor: 29.9, manualDesde: { __ts: ag - 75 * dia }, pagoAte: { __ts: ag + 12 * dia }, primeiroAcesso: { __ts: ag - 80 * dia } };
+  [[-75, "a", 29.9, "pix", ""], [-48, "b", 59.8, "pix", "pagou 2 meses"], [-18, "c", 29.9, "dinheiro", ""]].forEach(([dd, k, v, f, o]) => d[`planos/u5/manuais/m${k}0000`] = { data: { __ts: ag + (dd as number) * dia }, valor: v, forma: f, obs: o, criadoEm: { __ts: ag + (dd as number) * dia } });
   return d;
 }
 const O = "/home/claude/prints-adm/";
@@ -58,6 +60,14 @@ test("adm", async ({ page }) => {
     await page.screenshot({ path: O + nome + "-10-assinatura-cartao.png" });
     await page.locator("#sheet [data-x]").click();
     if (nome === "cel") {
+      await page.locator("#rst").selectOption("manual"); await page.waitForTimeout(300); await page.screenshot({ path: O + "cel-11-manuais.png" });
+      await page.getByRole("button", { name: "Assinatura de Luz Acessórios" }).click(); await page.waitForTimeout(400); await page.screenshot({ path: O + "cel-12-ficha-manual.png" });
+      await page.locator("#sheet .sh-body").evaluate((e) => e.scrollTo(0, 9999)); await page.waitForTimeout(300); await page.screenshot({ path: O + "cel-13-ficha-manual-pag.png" });
+      await page.getByRole("button", { name: "Registrar pagamento" }).click(); await page.waitForTimeout(400); await page.screenshot({ path: O + "cel-14-registrar.png" });
+      await page.locator("#sheet [data-x]").click();
+      await page.locator("#rst").selectOption("todas");
+      await page.getByRole("button", { name: "Tornar assinante" }).first().click(); await page.waitForTimeout(400); await page.screenshot({ path: O + "cel-15-tornar.png" });
+      await page.locator("#sheet [data-x]").click();
       await page.getByRole("button", { name: "Fim do grátis (todas)" }).click(); await page.waitForTimeout(400); await page.screenshot({ path: O + "cel-4-fim-gratis.png" }); await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Planos e cobrança" }).click(); await page.waitForTimeout(400); await page.screenshot({ path: O + "cel-5-planos.png" }); await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Prazo grátis de Brilho de Mel" }).click(); await page.waitForTimeout(400); await page.screenshot({ path: O + "cel-6-prazo-loja.png" });

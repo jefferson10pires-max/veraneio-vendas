@@ -185,12 +185,25 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['primeiroAcesso'])
         && request.resource.data.primeiroAcesso == request.time;
       allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['plano', 'primeiroAcesso', 'mudadoEm', 'pagoAte', 'origem', 'gratisAte'])
+        && request.resource.data.keys().hasOnly(['plano', 'primeiroAcesso', 'mudadoEm', 'pagoAte', 'origem', 'gratisAte', 'manualForma', 'manualDesde', 'manualValor'])
+        && (request.resource.data.get('manualForma', null) == null || request.resource.data.manualForma in ['pix', 'dinheiro', 'transferencia', 'cartao', 'outro'])
+        && (request.resource.data.get('manualDesde', null) == null || request.resource.data.manualDesde is timestamp)
+        && (request.resource.data.get('manualValor', null) == null || (request.resource.data.manualValor is number && request.resource.data.manualValor > 0 && request.resource.data.manualValor <= 100000))
         && request.resource.data.plano in ['gratuito', 'assinante']
         && (request.resource.data.get('gratisAte', null) == null || request.resource.data.gratisAte is timestamp)
         && (request.resource.data.get('pagoAte', null) == null || request.resource.data.pagoAte is timestamp)
         && (request.resource.data.get('origem', null) == null || request.resource.data.origem in ['manual', 'cartao', 'pix']);
       allow delete: if isAdmin();
+      // pagamentos das assinaturas manuais (recebidos no particular): só o ADM lê e grava
+      match /manuais/{id} {
+        allow read, delete: if isAdmin();
+        allow create, update: if isAdmin() && id.matches('^[a-z0-9]{6,30}$')
+          && request.resource.data.keys().hasOnly(['data', 'valor', 'forma', 'obs', 'criadoEm'])
+          && request.resource.data.data is timestamp
+          && request.resource.data.valor is number && request.resource.data.valor > 0 && request.resource.data.valor <= 100000
+          && request.resource.data.forma in ['pix', 'dinheiro', 'transferencia', 'cartao', 'outro']
+          && request.resource.data.obs is string && request.resource.data.obs.size() <= 200;
+      }
     }
     match /precos/{uid} {
       allow read, delete: if dono(uid);
@@ -380,5 +393,6 @@ service cloud.firestore {
     match /{path=**}/leads/{id} { allow read: if isAdmin(); }
     match /{path=**}/vendas/{id} { allow read: if isAdmin(); }
     match /{path=**}/pagamentos/{id} { allow read: if isAdmin(); }
+    match /{path=**}/manuais/{id} { allow read: if isAdmin(); }
   }
 }

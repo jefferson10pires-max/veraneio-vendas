@@ -187,6 +187,7 @@ a{color:inherit}
 .rescard .h{display:flex;gap:12px;align-items:center}
 .rescard .h .logo{width:42px;height:42px;font-size:20px}
 .rescard .h b{display:block;font-size:16px;line-height:1.2}
+.vfs{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}.vfs legend{font-size:13px;font-weight:600;margin-bottom:6px;padding:0}.vop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.vop input[type=radio]{width:20px;height:20px;margin:0;flex:none}.vop label{font-weight:500;font-size:15px;margin:0}.vop input[type=date]{max-width:180px}
 .kvbox{border:1px solid var(--line);border-radius:14px;padding:12px 14px}.kvbox h4{margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:600}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}.kvbox h4+.kv{border-top:0}.kv span{color:var(--muted)}.kv b{text-align:right;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .pgls{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}.pgl{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg);border-radius:10px;padding:8px 10px}.pgl small{display:block;color:var(--muted);font-size:12px}
@@ -296,7 +297,7 @@ const I={chart:sv('<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>'),home:sv('<pat
  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'};
 const BANHOS=["Ouro 18k","Ródio branco","Ródio negro","Ouro rosé","Prata"];
 
-let PLANOS=Object.create(null),ASSIN=Object.create(null),PAGS=Object.create(null);
+let PLANOS=Object.create(null),ASSIN=Object.create(null),PAGS=Object.create(null),MANS=Object.create(null);
 /* config/planos: prazo grátis, tolerância, valores da assinatura e chave pública do Mercado Pago */
 let CFG_PL={diasGratis:0,tolerancia:0,carenciaVitrine:5,valor:0,valorPix:0,mpPublicKey:""};
 let DIAS_GRATIS=0; /* prazo do período gratuito em dias (0 = sem prazo) */
@@ -314,6 +315,8 @@ const dataBR=t=>{const d=toDate(t);return d?d.toLocaleDateString("pt-BR"):""};
 const tMs=t=>{if(t==null)return 0;if(typeof t==="number")return t;const d=toDate(t);return d&&!isNaN(d)?d.getTime():0};
 const dhBR=ms=>ms?new Date(ms).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):"";
 const pagosDe=uid=>(PAGS[uid]||[]).filter(p=>p.aplicado||p.status==="approved");
+const todosPagos=uid=>[...pagosDe(uid).map(p=>({...p,manual:false})),...(MANS[uid]||[]).map(p=>({...p,manual:true,tipo:"manual"}))].sort((a,b)=>b.em-a.em);
+const origemTxt=uid=>{const p=PLANOS[uid]||{},o=p.origem||"manual";return o==="manual"?(p.manualForma?`manual · ${FORMA_M[p.manualForma]||"outro"}`:"manual"):ORIGEM[o]||o};
 let LOJAS=[],PRODS=[],AGG={},YS=null,loaded=false,CONTAS={},AVISO=null;
 const ui={tab:"geral",q:"",st:"todas",pq:"",pcat:"Todas",pst:"todos",pend:false};
 
@@ -391,6 +394,11 @@ async function carregar(){
       (PAGS[uid]||(PAGS[uid]=[])).push({id:d.id,tipo:x.tipo==="cartao"?"cartao":"pix",valor:num(x.valor),status:String(x.status||""),aplicado:!!x.aplicado,
         em:tMs(x.pagoEm)||tMs(x.aplicadoEm)||tMs(x.criadoEm),criado:tMs(x.criadoEm)})});
     Object.values(PAGS).forEach(l=>l.sort((a,b)=>b.em-a.em))}catch(e){PAGS=Object.create(null)}
+  /* pagamentos das assinaturas manuais (recebidos no particular), lançados pelo ADM */
+  try{const c=await getDocs(collectionGroup(db,"manuais"));MANS=Object.create(null);
+    c.docs.forEach(d=>{const uid=d.ref.parent.parent&&d.ref.parent.parent.id;if(!uid)return;const x=d.data();
+      (MANS[uid]||(MANS[uid]=[])).push({id:d.id,valor:num(x.valor),forma:String(x.forma||""),obs:String(x.obs||""),em:tMs(x.data)})});
+    Object.values(MANS).forEach(l=>l.sort((a,b)=>b.em-a.em))}catch(e){MANS=Object.create(null)}
   /* responsável, cidade e último acesso ficam em contas/ e acessos/ (só o ADM lê); lojas/ é público */
   let AC={};try{const a=await getDocs(collection(db,"acessos"));a.docs.forEach(d=>AC[d.id]=d.data().em)}catch(e){}
   await migrarPrivados(l.docs).catch(e=>console.error("migração",e));
@@ -561,10 +569,10 @@ async function tVendasRede(){
 
 /* ---------- REVENDEDORAS ---------- */
 function tRes(){
-  const q=norm(ui.q),l=LOJAS.filter(x=>(ui.st==="todas"||(ui.st==="vencido"?vencido(x.uid):ui.st==="foradoar"?sit(x.uid).foraDoAr:ui.st==="assinante"||ui.st==="gratuito"?planoDe(x.uid)===ui.st:x.status===ui.st))&&(!q||norm(`${x.nome} ${x.resp} ${x.cidade} ${x.slug}`).includes(q)));
+  const q=norm(ui.q),l=LOJAS.filter(x=>(ui.st==="todas"||(ui.st==="vencido"?vencido(x.uid):ui.st==="foradoar"?sit(x.uid).foraDoAr:ui.st==="manual"?planoDe(x.uid)==="assinante"&&((PLANOS[x.uid]||{}).origem||"manual")==="manual":ui.st==="assinante"||ui.st==="gratuito"?planoDe(x.uid)===ui.st:x.status===ui.st))&&(!q||norm(`${x.nome} ${x.resp} ${x.cidade} ${x.slug}`).includes(q)));
   $("main").innerHTML=`<div class="box"><div class="row" style="justify-content:space-between"><h2>Revendedoras</h2><button class="btn btn-brand btn-sm" type="button" id="nova">+ Nova</button></div>
     <div class="tools"><label class="sbox"><span class="sr">Buscar</span>${I.search}<input id="rq" type="search" placeholder="Loja, nome ou cidade" value="${esc(ui.q)}"></label>
-      <select id="rst" aria-label="Status"><option value="todas">Todas (${LOJAS.length})</option><option value="ativa" ${ui.st==="ativa"?"selected":""}>Ativas</option><option value="pausada" ${ui.st==="pausada"?"selected":""}>Pausadas</option><option value="assinante" ${ui.st==="assinante"?"selected":""}>Assinantes (${LOJAS.filter(x=>planoDe(x.uid)==="assinante").length})</option><option value="gratuito" ${ui.st==="gratuito"?"selected":""}>Gratuitas (${LOJAS.filter(x=>planoDe(x.uid)==="gratuito").length})</option>${DIAS_GRATIS||LOJAS.some(x=>sit(x.uid).gratisAte)?`<option value="vencido" ${ui.st==="vencido"?"selected":""}>Gratuito encerrado (${LOJAS.filter(x=>vencido(x.uid)).length})</option>`:""}${LOJAS.some(x=>sit(x.uid).foraDoAr)?`<option value="foradoar" ${ui.st==="foradoar"?"selected":""}>Vitrine fora do ar (${LOJAS.filter(x=>sit(x.uid).foraDoAr).length})</option>`:""}</select></div>
+      <select id="rst" aria-label="Status"><option value="todas">Todas (${LOJAS.length})</option><option value="ativa" ${ui.st==="ativa"?"selected":""}>Ativas</option><option value="pausada" ${ui.st==="pausada"?"selected":""}>Pausadas</option><option value="assinante" ${ui.st==="assinante"?"selected":""}>Assinantes (${LOJAS.filter(x=>planoDe(x.uid)==="assinante").length})</option><option value="manual" ${ui.st==="manual"?"selected":""}>Assinantes manuais (${LOJAS.filter(x=>planoDe(x.uid)==="assinante"&&((PLANOS[x.uid]||{}).origem||"manual")==="manual").length})</option><option value="gratuito" ${ui.st==="gratuito"?"selected":""}>Gratuitas (${LOJAS.filter(x=>planoDe(x.uid)==="gratuito").length})</option>${DIAS_GRATIS||LOJAS.some(x=>sit(x.uid).gratisAte)?`<option value="vencido" ${ui.st==="vencido"?"selected":""}>Gratuito encerrado (${LOJAS.filter(x=>vencido(x.uid)).length})</option>`:""}${LOJAS.some(x=>sit(x.uid).foraDoAr)?`<option value="foradoar" ${ui.st==="foradoar"?"selected":""}>Vitrine fora do ar (${LOJAS.filter(x=>sit(x.uid).foraDoAr).length})</option>`:""}</select></div>
     <div class="row" style="align-items:center;gap:10px;margin-top:4px"><button class="btn btn-ghost btn-sm" type="button" id="pzAbre">Planos e cobrança</button><button class="btn btn-ghost btn-sm" type="button" id="fgAbre">Fim do grátis (todas)</button>
       <span class="hint">Grátis: ${DIAS_GRATIS?`${DIAS_GRATIS} dias`:"sem prazo"} · Assinatura: ${CFG_PL.valor?`${brl(CFG_PL.valor)}/mês no cartão · ${brl(CFG_PL.valorPix||CFG_PL.valor)} no Pix`:"valor não definido"}${CFG_PL.tolerancia?` · tolerância ${CFG_PL.tolerancia} dias`:""} · vitrine sai do ar ${CFG_PL.carenciaVitrine??5} dias depois</span></div>
     <div class="leads" id="rl">${l.length?l.map(resCard).join(""):`<p class="hint">Nenhuma revendedora encontrada.</p>`}</div>
@@ -577,7 +585,7 @@ function tRes(){
     const lj=LOJAS.find(x=>x.uid===(b.dataset.st||b.dataset.cp||b.dataset.lk||b.dataset.pl||b.dataset.fg||b.dataset.as));
     if(b.dataset.as)verAssinatura(lj);
     else if(b.dataset.fg)formFimGratis(lj);
-    else if(b.dataset.pl){if(planoDe(lj.uid)==="assinante")formGratuito(lj);else formAssinante(lj)}
+    else if(b.dataset.pl){if(planoDe(lj.uid)==="assinante")formGratuito(lj);else formManual(lj,false)}
     else if(b.dataset.st){const nv=lj.status==="ativa"?"pausada":"ativa";try{await updateDoc(doc(db,"lojas",lj.uid),{status:nv});lj.status=nv;tRes();toast(nv==="ativa"?"Loja reativada":"Loja pausada")}catch(err){toast("Não foi possível mudar o status.")}}
     else if(b.dataset.cp){try{await navigator.clipboard.writeText(`${location.origin}/${lj.slug}`);toast("Link da loja copiado")}catch(err){toast(`${location.origin}/${lj.slug}`)}}
     else{const em=(CONTAS[lj.uid]||{}).email;if(!em){toast("E-mail da revendedora não encontrado.");return}
@@ -602,8 +610,8 @@ function pillPlano(uid){const s=sit(uid);
   if(s.expirou)return `<span class="pill pl-gratuito pl-vencido">${s.foraDoAr?"Vitrine fora do ar":"Assinatura vencida"}</span>`;
   return `<span class="pill pl-gratuito ${s.vencido?"pl-vencido":""}">${s.foraDoAr?"Vitrine fora do ar":s.vencido?"Gratuito encerrado":"Gratuito"}</span>`}
 function linhaAssinatura(uid){const s=sit(uid),c=(ASSIN[uid]||{}).cartao;if(!s.assinante&&!s.expirou&&!c)return "";
-  const partes=[],ult=pagosDe(uid)[0];
-  if(s.assinante||s.expirou)partes.push(`Assinante (${ORIGEM[(PLANOS[uid]||{}).origem]||"manual"})`);
+  const partes=[],ult=todosPagos(uid)[0];
+  if(s.assinante||s.expirou)partes.push(`Assinante (${origemTxt(uid)})`);
   if(ult)partes.push(`pagou ${brl(ult.valor)} em ${dataBR(ult.em)}`);
   if(s.semVencimento)partes.push("sem vencimento");else if(s.pagoAte)partes.push(`${s.expirou?"venceu em":"vence"} ${dataBR(s.pagoAte)}${!s.expirou&&s.diasParaVencer!=null&&s.diasParaVencer>=0?` (${s.diasParaVencer===0?"hoje":s.diasParaVencer===1?"amanhã":`em ${s.diasParaVencer} dias`})`:""}`);
   if(c)partes.push(c.status==="authorized"?`cartão ativo${c.proxima?` · próxima cobrança ${dataBR(c.proxima)}`:""}`:c.status==="cancelled"?"cartão cancelado":c.status==="paused"?"cartão pausado":"cartão aguardando");
@@ -611,48 +619,101 @@ function linhaAssinatura(uid){const s=sit(uid),c=(ASSIN[uid]||{}).cartao;if(!s.a
 /* ficha completa da assinatura de uma revendedora */
 const ST_CARTAO={authorized:"Ativo (cobrança automática)",pending:"Aguardando confirmação",paused:"Pausado",cancelled:"Cancelado"};
 const ST_PAG={approved:"Aprovado",pending:"Aguardando pagamento",in_process:"Em análise",rejected:"Recusado",cancelled:"Cancelado/expirou",expired:"Expirou",refunded:"Devolvido",charged_back:"Contestado"};
-function verAssinatura(lj){const uid=lj.uid,pl=PLANOS[uid]||{},s=sit(uid),a=ASSIN[uid]||{},c=a.cartao,todos=PAGS[uid]||[],pagos=pagosDe(uid),ct=CONTAS[uid]||{};
+function verAssinatura(lj){const uid=lj.uid,pl=PLANOS[uid]||{},s=sit(uid),a=ASSIN[uid]||{},c=a.cartao,mans=MANS[uid]||[],todos=[...(PAGS[uid]||[]),...mans.map(m=>({...m,tipo:"manual",aplicado:true}))].sort((x,y)=>y.em-x.em),pagos=todosPagos(uid),ct=CONTAS[uid]||{},ehManual=(pl.plano==="assinante"||s.expirou)&&(pl.origem||"manual")==="manual";
   const kv=(k,v)=>v?`<div class="kv"><span>${k}</span><b>${v}</b></div>`:"";
   const total=pagos.reduce((t,p)=>t+p.valor,0),prim=pagos[pagos.length-1],ult=pagos[0];
   const situ=s.assinante?(s.atrasado?"Pagamento atrasado (na tolerância)":s.semVencimento?"Assinante sem vencimento":"Assinante em dia"):s.expirou?(s.foraDoAr?"Assinatura vencida · vitrine fora do ar":"Assinatura vencida · painel travado"):s.foraDoAr?"Grátis encerrado · vitrine fora do ar":s.vencido?"Grátis encerrado · painel travado":"Período grátis";
   const venc=s.semVencimento?"Sem vencimento":s.pagoAte?`${dataBR(s.pagoAte)}${s.diasParaVencer!=null?s.diasParaVencer>0?` · faltam ${s.diasParaVencer} dias`:s.diasParaVencer===0?" · vence hoje":` · venceu há ${-s.diasParaVencer} dias`:""}`:"";
-  const forma=pl.plano==="assinante"||s.expirou?({cartao:"Cartão de crédito (cobrança automática todo mês)",pix:"Pix (paga mês a mês pelo painel)",manual:"Manual (marcada pelo ADM, paga por fora)"}[pl.origem||"manual"]):"Ainda não assinou";
-  const linhas=todos.map(p=>`<li class="pgl"><div><b>${p.tipo==="cartao"?"Cartão":"Pix"} · ${brl(p.valor)}</b><small>${p.aplicado||p.status==="approved"?`Pago em ${dhBR(p.em)}`:`Gerado em ${dhBR(p.criado||p.em)}`}</small></div><span class="pill ${p.aplicado||p.status==="approved"?"ativa":"pausada"}">${p.aplicado?"Aprovado":ST_PAG[p.status]||esc(p.status||"?")}</span></li>`).join("");
+  const forma=pl.plano==="assinante"||s.expirou?({cartao:"Cartão de crédito (cobrança automática todo mês)",pix:"Pix (paga mês a mês pelo painel)",manual:`Manual · ${pl.manualForma?FORMA_M[pl.manualForma]||"Outro":"paga no particular"}`}[pl.origem||"manual"]):"Ainda não assinou";
+  const linhas=todos.map(p=>p.tipo==="manual"?`<li class="pgl"><div><b>${esc(FORMA_M[p.forma]||"Particular")} · ${brl(p.valor)}</b><small>Pago em ${dataBR(p.em)} · lançado pelo ADM${p.obs?` · ${esc(p.obs)}`:""}</small></div><button class="btn btn-ghost btn-sm" type="button" data-pmx="${esc(p.id)}">Excluir</button></li>`
+    :`<li class="pgl"><div><b>${p.tipo==="cartao"?"Cartão":"Pix"} · ${brl(p.valor)}</b><small>${p.aplicado||p.status==="approved"?`Pago em ${dhBR(p.em)}`:`Gerado em ${dhBR(p.criado||p.em)}`}</small></div><span class="pill ${p.aplicado||p.status==="approved"?"ativa":"pausada"}">${p.aplicado?"Aprovado":ST_PAG[p.status]||esc(p.status||"?")}</span></li>`).join("");
   abrir(`${head("Assinatura")}<div class="sh-body px">
     <div><b style="font-size:18px">${esc(lj.nome)}</b><div class="hint">${esc([ct.email,lj.resp,lj.cidade].filter(Boolean).join(" · "))}</div><div style="margin-top:6px">${pillPlano(uid)}</div></div>
     <div class="kvbox"><h4>Situação</h4>${kv("Situação",situ)}${kv("Forma de pagamento",forma)}${kv("Pago até / vence",venc)}
       ${s.assinante&&s.limite&&s.limite!==s.pagoAte?kv("Painel trava em",dataBR(s.limite)):""}${s.vitrineAte&&!s.semVencimento?kv("Vitrine sai do ar em",dataBR(s.vitrineAte)):""}
-      ${kv("Valor da mensalidade",pl.origem==="pix"?brl(num(CFG_PL.valorPix)||num(CFG_PL.valor)):pl.origem==="cartao"?brl(c&&c.valor?num(c.valor):num(CFG_PL.valor)):"")}</div>
-    <div class="kvbox"><h4>Datas</h4>${kv("Cadastrada em",dataBR(lj.criadoEm||ct.criadoEm))}${kv("1º acesso ao painel",pl.primeiroAcesso?dataBR(pl.primeiroAcesso):"Ainda não acessou")}
+      ${kv("Valor da mensalidade",ehManual?(pl.manualValor?brl(num(pl.manualValor))+" (combinado)":""):pl.origem==="pix"?brl(num(CFG_PL.valorPix)||num(CFG_PL.valor)):pl.origem==="cartao"?brl(c&&c.valor?num(c.valor):num(CFG_PL.valor)):"")}</div>
+    ${ehManual?`<div class="row" style="gap:8px"><button class="btn btn-brand btn-sm" type="button" id="amPag">Registrar pagamento</button><button class="btn btn-ghost btn-sm" type="button" id="amEd">Editar assinatura</button></div>`:""}
+    <div class="kvbox"><h4>Datas</h4>${kv("Cadastrada em",dataBR(lj.criadoEm||ct.criadoEm))}${kv("Assinante desde",pl.manualDesde?dataBR(pl.manualDesde):"")}${kv("1º acesso ao painel",pl.primeiroAcesso?dataBR(pl.primeiroAcesso):"Ainda não acessou")}
       ${kv("Último acesso",lj.ultimoAcesso?dataBR(lj.ultimoAcesso):"")}${kv("Grátis até",s.gratisAte?dataBR(s.gratisAte):pl.primeiroAcesso&&DIAS_GRATIS?dataBR(tMs(pl.primeiroAcesso)+DIAS_GRATIS*864e5):"")}
       ${kv("1º pagamento",prim?dataBR(prim.em):"")}${kv("Último pagamento",ult?`${dataBR(ult.em)} · ${ult.tipo==="cartao"?"cartão":"Pix"} · ${brl(ult.valor)}`:"")}
       ${kv("Plano mudado em",pl.mudadoEm?dataBR(pl.mudadoEm):"")}</div>
     ${c?`<div class="kvbox"><h4>Cartão</h4>${kv("Status",ST_CARTAO[c.status]||esc(c.status||"?"))}${kv("Assinou em",dataBR(c.desde))}${kv("Valor",c.valor?brl(num(c.valor)):"")}${kv("Próxima cobrança",c.status==="authorized"&&c.proxima?dataBR(c.proxima):"")}${kv("Cancelado em",dataBR(c.canceladoEm))}</div>`:""}
     ${a.pixPendente&&tMs(a.pixPendente.expira)>Date.now()?`<p class="hint" style="margin:0">Tem um Pix de ${brl(num(a.pixPendente.valor))} gerado e ainda não pago (vale até ${dhBR(tMs(a.pixPendente.expira))}).</p>`:""}
-    <div class="kvbox"><h4>Pagamentos</h4>${kv("Total pago",pagos.length?`${brl(total)} em ${pagos.length} ${pagos.length===1?"pagamento":"pagamentos"}`:"Nenhum pagamento pela plataforma")}
-      ${linhas?`<ul class="pgls">${linhas}</ul>`:pl.origem==="manual"&&pl.plano==="assinante"?`<p class="hint" style="margin:6px 0 0">Assinante marcada pelo ADM: o pagamento foi por fora.</p>`:""}</div>
-  </div>`)}
+    <div class="kvbox"><h4>Pagamentos</h4>${kv("Total pago",pagos.length?`${brl(total)} em ${pagos.length} ${pagos.length===1?"pagamento":"pagamentos"}`:"Nenhum pagamento registrado")}
+      ${linhas?`<ul class="pgls">${linhas}</ul>`:ehManual?`<p class="hint" style="margin:6px 0 0">Nenhum pagamento lançado. Use “Registrar pagamento” quando ela pagar.</p>`:""}</div>
+  </div>`);
+  if(ehManual){$("amPag").onclick=()=>formPagManual(lj);$("amEd").onclick=()=>formManual(lj,true)}
+  $("sheet").querySelectorAll("[data-pmx]").forEach(b=>b.onclick=()=>excluirPagManual(lj,b.dataset.pmx,b))}
 async function republicarPlano(lj,assin){
   try{const [pr,lo]=await Promise.all([getDoc(doc(db,"precos",lj.uid)),getDoc(doc(db,"lojas",lj.uid))]);const m=lo.exists()?lo.data().modo:null;
     await C.publicarLoja(F,db,lj.uid,{...(pr.exists()?pr.data():{}),...(C.modoValido(m)?{modo:m}:{})},await C.lerAtacado(F,db),assin?undefined:[]);return true}
   catch(err){console.error(err);toast("Plano mudado, mas a loja não foi atualizada. Use “Republicar catálogo em todas as lojas” em Produtos.");return false}}
-function formAssinante(lj){
-  abrir(`${head("Tornar assinante")}<form class="px" id="asf" novalidate style="display:flex;flex-direction:column;gap:12px;padding-bottom:18px">
-    <p class="hint" style="margin:0">Para quem pagou por fora (WhatsApp, Pix direto). <b>${esc(lj.nome)}</b> não será cobrada pela plataforma.</p>
-    <label class="row" style="gap:8px"><input type="radio" name="asv" value="sem" checked> Sem vencimento</label>
-    <label class="row" style="gap:8px"><input type="radio" name="asv" value="ate"> Até a data <input id="asD" type="date" aria-label="Pago até" style="max-width:170px"></label>
+/* ---------- assinatura manual (paga no particular): forma, desde quando, vencimento e pagamentos ---------- */
+const FORMAS_M=[["pix","Pix direto"],["dinheiro","Dinheiro"],["transferencia","Transferência"],["cartao","Cartão / maquininha"],["outro","Outro"]];
+const FORMA_M=Object.fromEntries(FORMAS_M);
+const isoDia=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
+const diaIso=v=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(String(v||"")))return null;const d=new Date(v+"T12:00:00");return isNaN(d)?null:d};
+const fimIso=v=>{const d=diaIso(v);if(!d)return null;d.setHours(23,59,59,0);return d};
+const maisMes=(ms,n=1)=>{const d=new Date(ms),dia=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(dia,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return d.getTime()};
+const novoId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+function formManual(lj,editar){const uid=lj.uid,pl=PLANOS[uid]||{},hoje=Date.now();
+  const venc=editar?tMs(pl.pagoAte):maisMes(hoje),semV=editar&&pl.plano==="assinante"&&!pl.pagoAte;
+  abrir(`${head(editar?"Editar assinatura":"Tornar assinante")}<form class="px" id="asf" novalidate style="display:flex;flex-direction:column;gap:12px;padding-bottom:18px">
+    <p class="hint" style="margin:0">Para quem paga no particular. <b>${esc(lj.nome)}</b> não será cobrada pela plataforma.</p>
+    <div class="field"><label for="asF">Forma de pagamento</label><select id="asF">${FORMAS_M.map(([k,l])=>`<option value="${k}" ${(pl.manualForma||"pix")===k?"selected":""}>${l}</option>`).join("")}</select></div>
+    <div class="field"><label for="asI">Assinante desde</label><input id="asI" type="date" value="${isoDia(tMs(pl.manualDesde)||hoje)}"></div>
+    <div class="field"><label for="asV">Mensalidade combinada (R$)</label><input id="asV" type="text" inputmode="decimal" placeholder="Ex.: 29,90" value="${pl.manualValor?num(pl.manualValor).toFixed(2).replace(".",","):""}"></div>
+    <fieldset class="vfs"><legend>Vencimento</legend>
+      <div class="vop"><input type="radio" id="asR1" name="asv" value="ate" ${semV?"":"checked"}><label for="asR1">Vence em</label><input id="asD" type="date" aria-label="Data de vencimento" value="${venc?isoDia(venc):""}"></div>
+      <div class="vop"><input type="radio" id="asR2" name="asv" value="sem" ${semV?"checked":""}><label for="asR2">Sem vencimento</label></div></fieldset>
+    ${editar?"":`<label class="row" style="gap:8px"><input type="checkbox" id="asP" checked> Registrar o pagamento de hoje</label>`}
     <span class="hint" id="asE" role="alert"></span>
-    <button class="btn btn-brand" type="submit" id="asOk">Marcar como assinante</button></form>`);
+    <button class="btn btn-brand" type="submit" id="asOk">${editar?"Salvar":"Marcar como assinante"}</button></form>`);
   $("asD").onfocus=()=>{document.querySelector('[name=asv][value=ate]').checked=true};
-  $("asf").onsubmit=async e=>{e.preventDefault();const ate=document.querySelector('[name=asv]:checked').value==="ate";let pagoAte=null;
-    if(ate){const v=$("asD").value;const d=v?new Date(v+"T23:59:59"):null;
-      if(!d||isNaN(d)||d.getTime()<=Date.now()){$("asE").textContent="Escolha uma data a partir de hoje.";return}pagoAte=Timestamp.fromDate(d)}
+  $("asf").onsubmit=async e=>{e.preventDefault();const E=$("asE");E.textContent="";
+    const ate=document.querySelector('[name=asv]:checked').value==="ate",ini=diaIso($("asI").value),forma=$("asF").value;
+    const vtxt=$("asV").value.trim(),valor=vtxt?Number(vtxt.replace(/\./g,"").replace(",",".")):0;
+    if(!ini||ini.getTime()>hoje+864e5){E.textContent="Coloque a data em que ela virou assinante (até hoje).";return}
+    if(vtxt&&!(valor>0&&valor<=100000)){E.textContent="Mensalidade inválida.";return}
+    if(!editar&&$("asP")&&$("asP").checked&&!valor){E.textContent="Coloque a mensalidade para registrar o pagamento de hoje (ou desmarque).";return}
+    let pagoAte=null;if(ate){const d=fimIso($("asD").value);if(!d){E.textContent="Escolha a data de vencimento.";return}
+      if(!editar&&d.getTime()<=hoje){E.textContent="O vencimento precisa ser depois de hoje.";return}pagoAte=Timestamp.fromDate(d)}
     $("asOk").disabled=true;
-    try{await setDoc(doc(db,"planos",lj.uid),{plano:"assinante",origem:"manual",pagoAte,mudadoEm:serverTimestamp()},{merge:true});
-      PLANOS[lj.uid]={...(PLANOS[lj.uid]||{}),plano:"assinante",origem:"manual",pagoAte}}
-    catch(err){console.error(err);$("asE").textContent="Não foi possível mudar o plano.";$("asOk").disabled=false;return}
-    fechar();tRes();if(await republicarPlano(lj,true))toast(`${lj.nome} agora é assinante${pagoAte?` até ${dataBR(pagoAte)}`:""}`)};
+    const dados={plano:"assinante",origem:"manual",pagoAte,manualForma:forma,manualDesde:Timestamp.fromDate(ini),manualValor:valor||null,mudadoEm:serverTimestamp()};
+    try{await setDoc(doc(db,"planos",uid),dados,{merge:true});
+      PLANOS[uid]={...pl,...dados,mudadoEm:Timestamp.now()};
+      if(!editar&&$("asP")&&$("asP").checked&&valor){const id=novoId(),p={data:Timestamp.now(),valor,forma,obs:"",criadoEm:serverTimestamp()};
+        await setDoc(doc(db,"planos",uid,"manuais",id),p);(MANS[uid]||(MANS[uid]=[])).unshift({id,...p,em:Date.now()})}}
+    catch(err){console.error(err);E.textContent="Não foi possível salvar.";$("asOk").disabled=false;return}
+    tRes();if(editar){verAssinatura(lj);toast("Assinatura atualizada")}
+    else{fechar();if(await republicarPlano(lj,true))toast(`${lj.nome} agora é assinante${pagoAte?` até ${dataBR(pagoAte)}`:""}`)}};
 }
+function formPagManual(lj){const uid=lj.uid,pl=PLANOS[uid]||{},hoje=Date.now(),base=Math.max(tMs(pl.pagoAte)||0,hoje);
+  abrir(`${head("Registrar pagamento")}<form class="px" id="pmf" novalidate style="display:flex;flex-direction:column;gap:12px;padding-bottom:18px">
+    <p class="hint" style="margin:0"><b>${esc(lj.nome)}</b> · pagamento recebido no particular.</p>
+    <div class="field"><label for="pmD">Dia do pagamento</label><input id="pmD" type="date" value="${isoDia(hoje)}"></div>
+    <div class="field"><label for="pmV">Valor (R$)</label><input id="pmV" type="text" inputmode="decimal" value="${pl.manualValor?num(pl.manualValor).toFixed(2).replace(".",","):""}" placeholder="Ex.: 29,90"></div>
+    <div class="field"><label for="pmF">Forma</label><select id="pmF">${FORMAS_M.map(([k,l])=>`<option value="${k}" ${(pl.manualForma||"pix")===k?"selected":""}>${l}</option>`).join("")}</select></div>
+    <div class="field"><label for="pmA">Novo vencimento</label><input id="pmA" type="date" value="${isoDia(maisMes(base))}"><span class="hint">Já vem com +1 mês. Deixe em branco para não mudar.</span></div>
+    <div class="field"><label for="pmO">Observação (só o ADM vê)</label><input id="pmO" type="text" maxlength="200" placeholder="Ex.: pagou 2 meses"></div>
+    <span class="hint" id="pmE" role="alert"></span>
+    <button class="btn btn-brand" type="submit" id="pmOk">Registrar</button></form>`);
+  $("pmf").onsubmit=async e=>{e.preventDefault();const E=$("pmE");E.textContent="";
+    const d=diaIso($("pmD").value),valor=Number($("pmV").value.trim().replace(/\./g,"").replace(",",".")),forma=$("pmF").value,obs=$("pmO").value.trim().slice(0,200);
+    if(!d||d.getTime()>hoje+864e5){E.textContent="Coloque o dia do pagamento (até hoje).";return}
+    if(!(valor>0&&valor<=100000)){E.textContent="Coloque o valor pago.";return}
+    const novo=$("pmA").value?fimIso($("pmA").value):null;if($("pmA").value&&!novo){E.textContent="Data de vencimento inválida.";return}
+    $("pmOk").disabled=true;const id=novoId(),p={data:Timestamp.fromDate(d),valor,forma,obs,criadoEm:serverTimestamp()};
+    try{await setDoc(doc(db,"planos",uid,"manuais",id),p);(MANS[uid]||(MANS[uid]=[])).push({id,...p,em:d.getTime()});MANS[uid].sort((a,b)=>b.em-a.em);
+      if(novo){const up={plano:"assinante",origem:"manual",pagoAte:Timestamp.fromDate(novo),mudadoEm:serverTimestamp()};
+        if(!pl.manualDesde)up.manualDesde=Timestamp.fromDate(d);
+        await setDoc(doc(db,"planos",uid),up,{merge:true});const era=sit(uid).assinante;PLANOS[uid]={...pl,...up,mudadoEm:Timestamp.now()};if(!era)await republicarPlano(lj,true)}}
+    catch(err){console.error(err);E.textContent="Não foi possível registrar.";$("pmOk").disabled=false;return}
+    tRes();verAssinatura(lj);toast(`Pagamento registrado${novo?` · vence ${novo.toLocaleDateString("pt-BR")}`:""}`)};
+}
+async function excluirPagManual(lj,id,b){if(b.dataset.ok!=="1"){b.dataset.ok="1";b.textContent="Toque de novo para excluir";return}
+  try{await deleteDoc(doc(db,"planos",lj.uid,"manuais",id));MANS[lj.uid]=(MANS[lj.uid]||[]).filter(x=>x.id!==id);tRes();verAssinatura(lj);toast("Pagamento excluído")}
+  catch(err){console.error(err);toast("Não foi possível excluir.")}}
 function formGratuito(lj){const temCartao=cartaoAtivo(lj.uid);
   abrir(`${head("Voltar para gratuito")}<div class="px" style="display:flex;flex-direction:column;gap:12px;padding-bottom:18px">
     <p style="margin:0"><b>${esc(lj.nome)}</b> volta para o acesso gratuito e as peças próprias saem da loja.</p>
