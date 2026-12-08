@@ -197,6 +197,16 @@ a{color:inherit}
 .ctag{font-size:12px;font-weight:600;color:var(--muted)}.cpr{display:block;font-size:24px;font-weight:700;margin:2px 0 8px}
 .cst{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);padding:6px 0;border-top:1px dashed var(--line)}.cst b{color:var(--ink);text-align:right}.cst b.pos{color:#1d6b3f}.cst b.neg{color:#b3261e}
 .calrt{margin:8px 0 0;font-size:12.5px;font-weight:600;color:#b3261e}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px;font:inherit;font-size:14px;cursor:pointer}
+.dcats{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-bottom:6px}
+.dck{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}.dck span{flex:1;min-width:0}.dck small{color:var(--muted)}.dck input,.drow input{width:20px;height:20px;flex:none;margin:0}
+.dlist{display:flex;flex-direction:column;gap:6px;max-height:min(60vh,520px);overflow:auto}
+.drow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;cursor:pointer}
+.drow .th{width:42px;height:42px;border-radius:8px;overflow:hidden;background:var(--bg);flex:none}.drow .th img{width:100%;height:100%;object-fit:cover}
+.drow .dnm{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis}.drow .dnm small{display:block;color:var(--muted);font-size:12px}
+.dpr{display:flex;flex-direction:column;align-items:flex-end;font-size:13px}.dpr s{color:var(--muted);font-size:12px}
+.dtag{background:#b3261e;color:#fff;border-radius:8px;padding:2px 7px;font-size:12px;font-weight:700}
+.dfoot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-top:12px}.dfoot .hint{flex:1;min-width:180px}
 .mais{display:flex;flex-direction:column;gap:14px}.mg{display:flex;flex-direction:column}.mgh{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;color:var(--muted);padding:4px 0}.mgh .ico{width:18px;height:18px}.mbdg{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#b3261e;color:#fff;font-size:12px;font-weight:700;margin-left:6px;vertical-align:2px}
 .mg button{all:unset;cursor:pointer;padding:12px 4px 12px 26px;border-bottom:1px solid var(--line);font-size:16px}.mg button:focus-visible{outline:2px solid var(--brand)}
 .etq{display:flex;gap:6px;overflow-x:auto;margin:12px 0;padding-bottom:4px;scrollbar-width:none}.etq button{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 11px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted)}
@@ -406,11 +416,11 @@ const logoHTML=()=>L.logo?`<img alt="" src="${esc(L.logo)}">`:esc(initials(L.nom
 /* menu no modelo da Yampi: no computador, lateral por grupos; no celular, barra com 5 itens + "Mais" */
 const MENU=[{k:"inicio",l:"Início",i:I.home},{k:"analises",l:"Análises",i:I.chart},
   {g:"Vendas",i:I.bag,itens:[["pedidos","Pedidos"],["carrinhos","Carrinhos abandonados"],["registrar","Registrar venda"]]},
-  {g:"Produtos",i:I.tag,itens:[["pecas","Minhas peças"],["precos","Preços"],["avaliacoes","Avaliações"]]},
+  {g:"Produtos",i:I.tag,itens:[["pecas","Minhas peças"],["precos","Preços"],["descontos","Descontos"],["avaliacoes","Avaliações"]]},
   {g:"Loja virtual",i:I.brush,itens:[["aparencia","Aparência"],["conta","Dados da loja"]]},
   {g:"Ferramentas",i:I.percent,itens:[["calc","Calculadora"]]}];
 const BARRA=[["inicio","Início",I.home],["pedidos","Pedidos",I.bag],["pecas","Peças",I.tag],["analises","Análises",I.chart],["mais","Mais",I.menu]];
-const ROTAS={inicio:()=>tInicio(),analises:()=>tVendas(),pedidos:()=>tPedidos(),pedido:()=>tPedido(),carrinhos:()=>tCarrinhos(),avaliacoes:()=>tAvaliacoesPg(),pecas:()=>tPecas(),precos:()=>tPrecos(),aparencia:()=>tAparencia(),conta:()=>tConta(),calc:()=>tCalc()};
+const ROTAS={inicio:()=>tInicio(),analises:()=>tVendas(),pedidos:()=>tPedidos(),pedido:()=>tPedido(),carrinhos:()=>tCarrinhos(),avaliacoes:()=>tAvaliacoesPg(),pecas:()=>tPecas(),precos:()=>tPrecos(),descontos:()=>tDescontos(),aparencia:()=>tAparencia(),conta:()=>tConta(),calc:()=>tCalc()};
 const TABS=Object.keys(ROTAS).map(k=>[k]);
 const GRUPO_BARRA={inicio:"inicio",analises:"analises",pedidos:"pedidos",pedido:"pedidos",carrinhos:"pedidos",pecas:"pecas"};
 function shell(){
@@ -1508,6 +1518,82 @@ async function formPropria(id){
 }
 
 /* ---------- PREÇOS ---------- */
+/* ---------- descontos em massa (igual às promoções da Yampi): por categoria, peças escolhidas ou loja toda ---------- */
+const DS={pct:"",alvo:"cat",cats:new Set(),sel:new Set(),q:"",cat:"Todas",lim:60,rq:"",rsel:new Set(),rlim:60};
+const pecasNaLoja=()=>{const oc=new Set(PR.ocultas||[]),pe=new Set(PR.pronta||[]),en=new Set(PR.encomenda||[]);
+  return todas().filter(p=>p.proprio?!oc.has(p.id):naLoja(p.id,oc,pe,en))};
+const catsDe=p=>[p.cat||"Outras",...(!p.proprio&&(p.masc||C.ehMasc(p.nome,p.cat))?[C.MASC]:[])];
+const pctDe=id=>C.pctPromo((PR.promos||{})[id]);
+async function tDescontos(){
+  const ok=vez();if(!PRODS||!PROPRIOS)loading();
+  try{await Promise.all([carregarProds(),carregarProprios()])}catch(e){console.error(e);if(ok())$("main").innerHTML=`<div class="note">Não foi possível carregar as peças. Confira a internet e abra a aba de novo.</div>`;return}
+  if(!ok())return;
+  const ps=pecasNaLoja(),cats=[...new Set(ps.flatMap(catsDe))].sort((a,b)=>a.localeCompare(b,"pt"));
+  if(DS.cat!=="Todas"&&!cats.includes(DS.cat))DS.cat="Todas";
+  const cont=c=>ps.filter(p=>catsDe(p).includes(c)).length;
+  $("main").innerHTML=`<div class="box"><h2>Descontos</h2><p class="lead">Coloque desconto em várias peças de uma vez.</p>
+    <div class="field"><label for="dPct">Desconto (%)</label><div class="row" style="gap:8px;flex-wrap:wrap">
+      <input id="dPct" class="num" type="number" inputmode="numeric" min="1" max="90" step="1" placeholder="Ex.: 20" value="${esc(DS.pct)}" style="max-width:120px">
+      ${[10,15,20,30,50].map(n=>`<button type="button" class="chip" data-pp="${n}">${n}%</button>`).join("")}</div></div>
+    <div class="field"><span class="flabel">Aplicar em</span><div class="seg" id="dAlvo" role="radiogroup" aria-label="Aplicar em">
+      ${[["cat","Categorias"],["pecas","Peças escolhidas"],["tudo","Loja toda"]].map(([k,l])=>`<button type="button" data-al="${k}" aria-pressed="${DS.alvo===k}">${l}</button>`).join("")}</div></div>
+    <div id="dEsc"></div>
+    <div class="dfoot"><span class="hint" id="dRes" aria-live="polite"></span><button class="btn btn-brand" type="button" id="dOk" disabled>Aplicar desconto</button></div></div>
+  <div class="box" id="dAtivos"></div>`;
+  const alvoIds=()=>DS.alvo==="tudo"?ps.map(p=>p.id):DS.alvo==="cat"?ps.filter(p=>catsDe(p).some(c=>DS.cats.has(c))).map(p=>p.id):[...DS.sel].filter(id=>ps.some(p=>p.id===id));
+  const resumo=()=>{const n=alvoIds().length,pc=C.pctPromo(DS.pct),ja=alvoIds().filter(id=>pctDe(id)&&pctDe(id)!==pc).length,b=$("dOk");
+    b.disabled=!(n&&pc);b.textContent=pc&&n?`Aplicar ${pc}% em ${n} ${n===1?"peça":"peças"}`:"Aplicar desconto";
+    $("dRes").textContent=!pc&&DS.pct!==""?"Use de 1 a 90%.":n?`${n} ${n===1?"peça selecionada":"peças selecionadas"}${ja?` · ${ja} já ${ja===1?"tem":"têm"} outro desconto e ${ja===1?"vai":"vão"} mudar`:""}`:"Escolha as peças que entram no desconto."};
+  const escolha=()=>{const E=$("dEsc");
+    if(DS.alvo==="tudo"){E.innerHTML=`<p class="hint" style="margin:0 0 6px">Todas as ${ps.length} peças que estão na sua loja.</p>`}
+    else if(DS.alvo==="cat"){E.innerHTML=`<div class="dcats">${cats.map(c=>`<label class="dck"><input type="checkbox" data-dc="${esc(c)}" ${DS.cats.has(c)?"checked":""}><span>${esc(c)}</span><small>${cont(c)}</small></label>`).join("")||`<p class="hint">Nenhuma peça na loja.</p>`}</div>`;
+      E.onchange=e=>{const c=e.target.dataset.dc;if(c==null)return;e.target.checked?DS.cats.add(c):DS.cats.delete(c);resumo()}}
+    else{E.innerHTML=`<div class="tools"><label class="sbox"><span class="sr">Pesquisar peça</span>${I.search}<input id="dQ" type="search" placeholder="Pesquisar peça" value="${esc(DS.q)}"></label>
+        <select id="dCat" aria-label="Categoria">${["Todas",...cats].map(c=>`<option value="${esc(c)}" ${DS.cat===c?"selected":""}>${c==="Todas"?"Todas as categorias":esc(c)}</option>`).join("")}</select></div>
+      <div class="row" style="gap:8px;margin:8px 0"><button class="btn btn-ghost btn-sm" type="button" id="dTodas"></button><button class="btn btn-ghost btn-sm" type="button" id="dNen">Limpar seleção</button></div>
+      <div class="dlist" id="dL"></div>`;
+      const lista=()=>{const q=norm(DS.q),l=ps.filter(p=>(DS.cat==="Todas"||catsDe(p).includes(DS.cat))&&(!q||norm(nomeLoja(p)).includes(q)));
+        $("dTodas").textContent=`Marcar ${DS.cat==="Todas"&&!q?"todas":"as da lista"} (${l.length})`;$("dTodas").onclick=()=>{l.forEach(p=>DS.sel.add(p.id));lista();resumo()};
+        const v=l.slice(0,DS.lim);
+        $("dL").innerHTML=v.map(p=>{const pv=precoVenda(p);return `<label class="drow"><input type="checkbox" data-ds="${esc(p.id)}" ${DS.sel.has(p.id)?"checked":""}>
+          <span class="th">${p.fotos&&p.fotos[0]?`<img src="${esc(mini(p.fotos[0]))}" alt="" loading="lazy">`:p.proprio?`<span data-fid="${esc(p.id)}"></span>`:""}</span>
+          <span class="dnm">${esc(nomeLoja(p))}<small>${esc(p.cat||"")}${pctDe(p.id)?` · já tem −${pctDe(p.id)}%`:""}</small></span><b class="num">${brl(pv.preco)}</b></label>`}).join("")
+          +(l.length>v.length?`<button class="btn btn-ghost btn-sm" type="button" id="dMais">Mostrar mais (${l.length-v.length})</button>`:"")+(l.length?"":`<p class="hint">Nenhuma peça encontrada.</p>`);
+        encherMiniaturas($("dL"));const m=$("dMais");if(m)m.onclick=()=>{DS.lim+=60;lista()}};
+      $("dQ").oninput=e=>{DS.q=e.target.value;DS.lim=60;lista()};$("dCat").onchange=e=>{DS.cat=e.target.value;DS.lim=60;lista()};
+      $("dNen").onclick=()=>{DS.sel.clear();lista();resumo()};
+      $("dL").onchange=e=>{const id=e.target.dataset.ds;if(!id)return;e.target.checked?DS.sel.add(id):DS.sel.delete(id);resumo()};
+      lista()}
+    resumo()};
+  $("dPct").oninput=e=>{DS.pct=e.target.value;resumo()};
+  $("main").querySelectorAll("[data-pp]").forEach(b=>b.onclick=()=>{DS.pct=b.dataset.pp;$("dPct").value=DS.pct;resumo()});
+  $("dAlvo").onclick=e=>{const k=e.target.closest("[data-al]")?.dataset.al;if(!k)return;DS.alvo=k;$("dAlvo").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.al===k));escolha()};
+  $("dOk").onclick=()=>{const pc=C.pctPromo(DS.pct),ids=alvoIds();if(!pc||!ids.length)return;
+    PR.promos=PR.promos||{};ids.forEach(id=>PR.promos[id]=pc);salvarPrecos();
+    DS.cats.clear();DS.sel.clear();toast(`Desconto de ${pc}% em ${ids.length} ${ids.length===1?"peça":"peças"} · toque em Publicar atualização`);tDescontos()};
+  escolha();ativos(ps);
+}
+function ativos(ps){const B=$("dAtivos");if(!B)return;
+  const com=ps.filter(p=>pctDe(p.id)),q=norm(DS.rq),l=com.filter(p=>!q||norm(nomeLoja(p)).includes(q));
+  [...DS.rsel].forEach(id=>{if(!pctDe(id))DS.rsel.delete(id)});
+  const v=l.slice(0,DS.rlim),porPct={};com.forEach(p=>{const k=pctDe(p.id);porPct[k]=(porPct[k]||0)+1});
+  B.innerHTML=`<div class="row" style="justify-content:space-between"><h3 style="margin:0">Peças com desconto <span class="pill">${com.length}</span></h3>${com.length?`<button class="btn btn-ghost btn-sm" type="button" id="rTodos">Tirar todos</button>`:""}</div>
+    ${com.length?`<p class="hint" style="margin:6px 0 10px">${Object.entries(porPct).sort((a,b)=>b[0]-a[0]).map(([k,n])=>`${n} com −${k}%`).join(" · ")}</p>
+    <label class="sbox" style="margin-bottom:8px"><span class="sr">Pesquisar peça com desconto</span>${I.search}<input id="rQ" type="search" placeholder="Pesquisar peça" value="${esc(DS.rq)}"></label>
+    <div class="dlist" id="rL">${v.map(p=>{const pv=precoVenda(p);return `<label class="drow"><input type="checkbox" data-rs="${esc(p.id)}" ${DS.rsel.has(p.id)?"checked":""}>
+      <span class="dnm">${esc(nomeLoja(p))}<small>${esc(p.cat||"")}</small></span><span class="dpr num">${pv.de?`<s>${brl(pv.de)}</s>`:""}<b>${brl(pv.preco)}</b></span><span class="dtag">−${pctDe(p.id)}%</span></label>`}).join("")}
+      ${l.length>v.length?`<button class="btn btn-ghost btn-sm" type="button" id="rMais">Mostrar mais (${l.length-v.length})</button>`:""}</div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn btn-ghost btn-sm" type="button" id="rMarca">Marcar ${q?"as da lista":"todas"} (${l.length})</button><button class="btn btn-ghost btn-sm" type="button" id="rTira" ${DS.rsel.size?"":"disabled"}>Tirar desconto das marcadas${DS.rsel.size?` (${DS.rsel.size})`:""}</button></div>`
+    :`<p class="hint" style="margin:6px 0 0">Nenhuma peça com desconto agora.</p>`}`;
+  if(!com.length)return;
+  $("rQ").oninput=e=>{DS.rq=e.target.value;DS.rlim=60;ativos(ps);const i=$("rQ");i.focus();i.setSelectionRange(i.value.length,i.value.length)};
+  $("rL").onchange=e=>{const id=e.target.dataset.rs;if(!id)return;e.target.checked?DS.rsel.add(id):DS.rsel.delete(id);const b=$("rTira");b.disabled=!DS.rsel.size;b.textContent=`Tirar desconto das marcadas${DS.rsel.size?` (${DS.rsel.size})`:""}`};
+  const m=$("rMais");if(m)m.onclick=()=>{DS.rlim+=60;ativos(ps)};
+  $("rMarca").onclick=()=>{l.forEach(p=>DS.rsel.add(p.id));ativos(ps)};
+  const tirar=ids=>{ids.forEach(id=>delete PR.promos[id]);DS.rsel.clear();salvarPrecos();toast(`Desconto tirado de ${ids.length} ${ids.length===1?"peça":"peças"} · toque em Publicar atualização`);ativos(ps)};
+  $("rTira").onclick=()=>{if(DS.rsel.size)tirar([...DS.rsel])};
+  $("rTodos").onclick=()=>{const b=$("rTodos");if(b.dataset.arm!=="1"){b.dataset.arm="1";b.textContent=`Toque de novo: tira de ${com.length}`;return}tirar(com.map(p=>p.id))};
+}
 async function tPrecos(){
   const ok=vez();if(!PRODS)loading();
   try{await carregarProds()}catch(e){if(ok())$("main").innerHTML=`<div class="note">Não foi possível carregar os produtos. Confira a internet e abra a aba de novo.</div>`;return}

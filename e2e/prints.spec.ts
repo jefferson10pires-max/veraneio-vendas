@@ -115,3 +115,19 @@ test("clientes", async ({ page }) => {
   await page.locator("#pL .pitem", { hasText: "Mariana" }).click(); await expect(page.locator(".tl")).toBeVisible();
   await sc(page, "10-computador");
 });
+test("descontos", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prep(page);
+  const D = "/home/claude/prints-desc/";
+  await page.locator("#nav [data-tab=mais]:visible").click(); await page.locator("#mais [data-tab=descontos]").click();
+  await page.locator("[data-pp='20']").click(); await page.locator(".dck").first().locator("input").check();
+  await page.waitForTimeout(300); await page.screenshot({ path: D + "1-categorias.png" });
+  await page.locator("#dOk").click(); await page.waitForTimeout(600);
+  await page.locator("#dPct").fill("30"); await page.locator("#dAlvo [data-al=pecas]").click();
+  for (const i of [1, 2, 4]) await page.locator("#dL .drow input").nth(i).check();
+  await page.waitForTimeout(300); await page.screenshot({ path: D + "2-pecas.png" });
+  await page.locator("#dOk").click(); await page.waitForTimeout(600);
+  await page.locator("#dAtivos").scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await page.screenshot({ path: D + "3-com-desconto.png" });
+  await page.setViewportSize({ width: 1366, height: 860 }); await page.locator("#dAlvo [data-al=pecas]").click(); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(400);
+  await page.screenshot({ path: D + "4-computador.png" });
+});

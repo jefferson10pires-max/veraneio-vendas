@@ -64,7 +64,7 @@ async function entrar(page: Page, email = "rev@teste.com", url = "/painel") {
 }
 const db = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("fake:db") || "{}"));
 /* menu novo: no celular, Início/Pedidos/Peças/Análises ficam na barra; o resto abre em "Mais" */
-const NO_MAIS: Record<string, string> = { "Preços": "Preços", "Aparência": "Aparência", "Loja": "Dados da loja", "Dados da loja": "Dados da loja", "Avaliações": "Avaliações", "Carrinhos abandonados": "Carrinhos abandonados", "Registrar venda": "Registrar venda", "Calculadora": "Calculadora" };
+const NO_MAIS: Record<string, string> = { "Preços": "Preços", "Aparência": "Aparência", "Loja": "Dados da loja", "Dados da loja": "Dados da loja", "Avaliações": "Avaliações", "Carrinhos abandonados": "Carrinhos abandonados", "Registrar venda": "Registrar venda", "Calculadora": "Calculadora", "Descontos": "Descontos" };
 const aba = (page: Page, nome: string): any => {
   if (nome === "Vendas") nome = "Análises";
   const bl = nome.match(/^(.*) bloqueada$/);
@@ -2418,6 +2418,65 @@ test.describe("AS2 assinatura manual (paga no particular)", () => {
     d = await db(page);
     expect(mans().length).toBe(1);
     expect(d["planos/u1"]).toMatchObject({ manualForma: "transferencia", pagoAte: null });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(erros).toEqual([]);
+  });
+});
+
+test.describe("DS1 descontos em massa", () => {
+  const catalogo = (d: any) => Object.keys(d).filter((k) => k.startsWith("catalogos/u1/partes/")).sort().flatMap((k) => d[k].itens);
+  test("DS1-H1 por categoria, por peças escolhidas, loja toda; tira das marcadas e todos; loja mostra o 'de'", async ({ page }) => {
+    const erros = await preparar(page, { seed: seed(40) });
+    await entrar(page);
+    const pub = async () => { await expect(page.locator("#pubBtn")).toBeVisible(); await page.waitForTimeout(900); await page.locator("#pubBtn").click(); await expect(page.locator("#pubbar")).toBeHidden({ timeout: 15000 }); };
+    await aba(page, "Descontos").click();
+    await expect(page.locator("#dOk")).toBeDisabled();
+    await expect(page.locator("#dAtivos")).toContainText("Nenhuma peça com desconto");
+    // 1) categoria
+    await page.locator("[data-pp='20']").click();
+    await page.locator(".dck", { hasText: CATS[0] }).locator("input").check();
+    await expect(page.locator("#dOk")).toHaveText("Aplicar 20% em 10 peças");
+    await page.locator("#dOk").click();
+    await expect(page.locator("#toast")).toContainText("Desconto de 20% em 10 peças · toque em Publicar atualização");
+    await pub();
+    await expect.poll(async () => catalogo(await db(page)).filter((x: any) => x.de).length, { timeout: 15000 }).toBe(10);
+    let it = catalogo(await db(page)).find((x: any) => x.id === "y0");
+    expect(it.de).toBeGreaterThan(it.preco);
+    expect(Math.abs(it.preco - Math.max(Math.round(it.de * 80) / 100, 20))).toBeLessThan(0.02);
+    expect((await db(page))["precos/u1"].promos.y0).toBe(20);
+    // 2) peças escolhidas, troca o desconto de uma que já tinha
+    await page.locator("#dPct").fill("35");
+    await page.locator("#dAlvo [data-al=pecas]").click();
+    await page.locator("#dQ").fill("Peça 1");
+    await page.locator("#dL .drow").filter({ has: page.locator(".dnm", { hasText: /^Peça 1(?!\d)/ }) }).locator("input").check();
+    await page.locator("#dQ").fill("");
+    await page.locator("#dL .drow").filter({ has: page.locator(".dnm", { hasText: /^Peça 0(?!\d)/ }) }).locator("input").check();
+    await expect(page.locator("#dRes")).toContainText("2 peças selecionadas · 1 já tem outro desconto e vai mudar");
+    await page.locator("#dOk").click();
+    await pub();
+    await expect.poll(async () => (await db(page))["precos/u1"].promos).toMatchObject({ y0: 35, y1: 35, y4: 20 });
+    await expect(page.locator("#dAtivos .pill")).toHaveText("11");
+    await expect(page.locator("#dAtivos")).toContainText("1 com −35%".replace("1 com", "2 com"));
+    // 3) tirar das marcadas
+    await page.locator("#rQ").fill("Peça 1");
+    await page.locator("#rL .drow").filter({ has: page.locator(".dnm", { hasText: /^Peça 1(?!\d)/ }) }).locator("input").check();
+    await page.locator("#rTira").click();
+    await expect(page.locator("#toast")).toContainText("Desconto tirado de 1 peça · toque em Publicar");
+    await pub();
+    await expect.poll(async () => (await db(page))["precos/u1"].promos.y1).toBeUndefined();
+    // 4) loja toda e tirar todos (2 toques)
+    await page.locator("#dPct").fill("10");
+    await page.locator("#dAlvo [data-al=tudo]").click();
+    await expect(page.locator("#dOk")).toHaveText("Aplicar 10% em 40 peças");
+    await page.locator("#dOk").click();
+    await expect(page.locator("#dAtivos .pill")).toHaveText("40");
+    await page.locator("#rTodos").click();
+    await page.getByRole("button", { name: "Toque de novo: tira de 40" }).click();
+    await expect(page.locator("#dAtivos")).toContainText("Nenhuma peça com desconto");
+    await pub();
+    await expect.poll(async () => catalogo(await db(page)).filter((x: any) => x.de).length, { timeout: 15000 }).toBe(0);
+    await page.locator("#dPct").fill("95");
+    await expect(page.locator("#dRes")).toContainText("Use de 1 a 90%");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(erros).toEqual([]);
   });
