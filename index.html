@@ -3790,7 +3790,7 @@ function pkgPresetChanged(prefix){
   const b=PACKAGES[k];
   document.getElementById(prefix+"-h").value=b.height;document.getElementById(prefix+"-w").value=b.width;
   document.getElementById(prefix+"-l").value=b.length;document.getElementById(prefix+"-g").value=b.weight;
-  if(prefix==="sfpkg")sfRefreshChecks();
+  if(prefix==="sfpkg"){sfRefreshChecks();sfQuote();}
 }
 function pkgCustom(prefix){
   const pk=readPkg(prefix,true);
@@ -3817,10 +3817,11 @@ function onSaleShipMethodChange(){
 // ============================================================
 const SF_FN_URL="https://southamerica-east1-veraneio-vendas.cloudfunctions.net/superfrete";
 const SF_WEIGHT_IN_KG=true; // SuperFrete recebe o peso em kg (0.3 = 300 g) — confirmar no sandbox
-const SF_SERVICES={17:"Correios Mini Envios",1:"Correios PAC",2:"Correios SEDEX",3:"Jadlog",31:"Loggi"};
-const SF_SERVICE_BY_METHOD={correios_mini:17,correios_pac:1,correios_sedex:2,loggi:31};
-const SF_METHOD_BY_SERVICE={17:"correios_mini",1:"correios_pac",2:"correios_sedex",31:"loggi"};
-const SF_CARRIER_BY_SERVICE={17:"Correios",1:"Correios",2:"Correios",3:"Jadlog",31:"Loggi"};
+const SF_SERVICES={17:"Correios Mini Envios",1:"Correios PAC",2:"Correios SEDEX",3:"Jadlog",31:"Loggi",33:"J&T Express"};
+const SF_SERVICE_BY_METHOD={correios_mini:17,correios_pac:1,correios_sedex:2,loggi:31,jt:33};
+const SF_METHOD_BY_SERVICE={17:"correios_mini",1:"correios_pac",2:"correios_sedex",31:"loggi",33:"jt"};
+const SF_CARRIER_BY_SERVICE={17:"Correios",1:"Correios",2:"Correios",3:"Jadlog",31:"Loggi",33:"J&T"};
+const SF_SERVICE_ORDER=[17,1,2,33,31,3];
 const SF_STATUS_LABEL={pending:"A emitir",released:"Emitida",posted:"Postada",delivered:"Entregue",cancelled:"Cancelada",canceled:"Cancelada"};
 const SF_MINI_LIMIT={height:4,width:16,length:24,weight:300};
 
@@ -3968,7 +3969,8 @@ async function openSfModal(id){
     </div>
     <div class="form-row">
       <div class="form-group"><label>Serviço</label>
-        <select id="sf-service" onchange="sfRefreshChecks()">${[17,1,2,31,3].map(k=>[k,SF_SERVICES[k]]).map(([k,v])=>`<option value="${k}" ${Number(k)===service?"selected":""}>${v}</option>`).join("")}</select>
+        <select id="sf-service" onchange="sfRefreshChecks()">${SF_SERVICE_ORDER.map(k=>[k,SF_SERVICES[k]]).map(([k,v])=>`<option value="${k}" ${Number(k)===service?"selected":""}>${v}</option>`).join("")}</select>
+        <div id="sf-quote" style="font-size:11px;color:var(--text3);margin-top:.3rem">Cotando preços…</div>
       </div>
       <div class="form-group"><label>Valor declarado na plataforma</label>
         <div style="font-family:Outfit,sans-serif;font-weight:700;font-size:18px;color:var(--amber);padding-top:.25rem">${fmtBRL(value)}</div>
@@ -3983,7 +3985,29 @@ async function openSfModal(id){
   renderPkgEditor("sf-pkg","sfpkg",sale.package||pkgFromPreset("pequena"));
   const btn=document.getElementById("sf-confirm-btn");btn.style.display="";btn.disabled=false;btn.textContent="Confirmar e criar etiqueta";
   document.getElementById("sf-modal").classList.add("open");
+  _sfQuoteMap={};
   sfRefreshChecks();
+  sfQuote();
+}
+// Cotação na SuperFrete: mostra preço/prazo de cada serviço no seletor (e quem não atende o CEP)
+let _sfQuoteSeq=0,_sfQuoteMap={};
+async function sfQuote(){
+  const box=document.getElementById("sf-quote");const sel=document.getElementById("sf-service");if(!box||!sel)return;
+  const d=sfDestCache||{};const pk=readPkg("sfpkg");
+  if((d.cep||"").length!==8||!pk){box.textContent="";return;}
+  const seq=++_sfQuoteSeq;box.textContent="Cotando preços…";
+  try{
+    const rem=getRemetente();
+    const r=await callSF("calc",{payload:{from:{postal_code:onlyDigits(rem.cep)},to:{postal_code:d.cep},services:SF_SERVICE_ORDER.join(","),
+      options:{own_hand:false,receipt:false,insurance_value:0,use_insurance_value:false},
+      package:{height:pk.height,width:pk.width,length:pk.length,weight:SF_WEIGHT_IN_KG?pk.weight/1000:pk.weight}}});
+    if(seq!==_sfQuoteSeq)return;
+    _sfQuoteMap={};(Array.isArray(r)?r:[]).forEach(x=>{if(x&&x.id&&!x.error&&x.price)_sfQuoteMap[x.id]=x;});
+    [...sel.options].forEach(o=>{const q=_sfQuoteMap[o.value];const base=SF_SERVICES[o.value];
+      o.textContent=q?`${base} — ${fmtBRL(Number(q.price))} · ${q.delivery_time} dia(s)`:`${base} — não atende este CEP`;});
+    box.textContent=Object.keys(_sfQuoteMap).length?"Preços da SuperFrete para esta caixa.":"Nenhum serviço atende este CEP com essa caixa.";
+    sfRefreshChecks();
+  }catch(e){if(seq===_sfQuoteSeq){_sfQuoteMap={};box.textContent="Não consegui cotar agora ("+(e.message||e)+").";}}
 }
 function closeSfModal(){document.getElementById("sf-modal").classList.remove("open");}
 function sfRefreshChecks(){
@@ -3993,6 +4017,9 @@ function sfRefreshChecks(){
   const pk=readPkg("sfpkg");const msgs=[];let block=false;
   if(miss.length){msgs.push(`<div class="sf-err">Falta nos dados de envio: <b>${miss.join(", ")}</b>. Corrija em “Editar Pedido”.</div>`);block=true;}
   if(!pk){msgs.push(`<div class="sf-err">Informe medidas e peso da embalagem.</div>`);block=true;}
+  if(service===33&&!normTel(d.tel)){msgs.push(`<div class="sf-err">A <b>J&amp;T</b> exige o <b>telefone</b> da cliente. Coloque em “Editar Pedido”.</div>`);block=true;}
+  if(Object.keys(_sfQuoteMap).length&&!_sfQuoteMap[service]){msgs.push(`<div class="sf-err">${esc(SF_SERVICES[service])} não atende este CEP com essa caixa — escolha outro serviço.</div>`);block=true;}
+  if([33,31,3].includes(service))msgs.push(`<div class="sf-warn">${esc(SF_SERVICES[service])}: o pacote vai para um ponto de coleta da transportadora (não para os Correios).</div>`);
   if(pk&&service===17){
     const dims=[pk.height,pk.width,pk.length].sort((a,b)=>a-b),lim=[SF_MINI_LIMIT.height,SF_MINI_LIMIT.width,SF_MINI_LIMIT.length];
     if(dims.some((v,i)=>v>lim[i])||pk.weight>SF_MINI_LIMIT.weight){
@@ -4049,7 +4076,8 @@ async function sfRefresh(id,interactive){
     if(info.tracking&&info.tracking!==sale.codigo_rastreio){
       upd.codigo_rastreio=info.tracking;upd.tracking_code=info.tracking;
       upd.tracking_carrier=SF_CARRIER_BY_SERVICE[info.service_id||sale.superfrete_service]||sale.tracking_carrier||"Correios";
-      upd.rastreio_url=`https://api.superfrete.com/#/rastreamento-correios/${info.tracking}`;
+      const svc=Number(info.service_id||sale.superfrete_service);
+      if(!svc||[1,2,17].includes(svc))upd.rastreio_url=`https://api.superfrete.com/#/rastreamento-correios/${info.tracking}`;
       changes.push("rastreio "+info.tracking);
     }
     if(url&&url!==sale.link_etiqueta)changes.push("etiqueta (PDF) disponível");
