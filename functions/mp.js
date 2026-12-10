@@ -12,8 +12,18 @@ import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 
 export const DIA = 864e5;
 const MP = "https://api.mercadopago.com";
-const URL_PAINEL = "https://vitrine-de-semijoias.web.app/painel";
-export const URL_WEBHOOK = "https://vitrine-de-semijoias.web.app/api/mp-webhook";
+/* Endereço do site vem do ambiente (functions/.env.producao ou .env.homologacao, carregados pelo firebase deploy).
+ * Sem URL_SITE: produção usa o domínio de sempre; qualquer outro projeto usa https://<projeto>.web.app. */
+export const PROJETO_PRODUCAO = "site-revendedoras-veraneio";
+export function urlSite(env = process.env) {
+  const u = String(env.URL_SITE || "").trim().replace(/\/+$/, "");
+  if (/^https:\/\/[a-z0-9.-]+$/i.test(u)) return u;
+  let proj = env.GCLOUD_PROJECT || env.GOOGLE_CLOUD_PROJECT || "";
+  if (!proj && env.FIREBASE_CONFIG) { try { proj = JSON.parse(env.FIREBASE_CONFIG).projectId || ""; } catch {} }
+  return !proj || proj === PROJETO_PRODUCAO ? "https://vitrine-de-semijoias.web.app" : `https://${proj}.web.app`;
+}
+export const urlPainel = (env) => urlSite(env) + "/painel";
+export const urlWebhook = (env) => urlSite(env) + "/api/mp-webhook";
 
 export class Erro extends Error {
   constructor(codigo, status = 400, msg) { super(msg || codigo); this.codigo = codigo; this.status = status; }
@@ -123,7 +133,7 @@ export function criarAssinaturas(deps) {
       payer_email: email,
       card_token_id: token,
       auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: valor, currency_id: "BRL" },
-      back_url: URL_PAINEL,
+      back_url: urlPainel(),
       status: "authorized",
     }, { "X-Idempotency-Key": randomUUID() });
     if (!r || !r.id) throw new Erro("mp_falhou", 502);
@@ -159,7 +169,7 @@ export function criarAssinaturas(deps) {
       payment_method_id: "pix",
       payer: { email },
       external_reference: `pix:${uid}`,
-      notification_url: URL_WEBHOOK,
+      notification_url: urlWebhook(),
       date_of_expiration: new Date(expira).toISOString().replace("Z", "+00:00"),
     }, { "X-Idempotency-Key": randomUUID() });
     const td = r && r.point_of_interaction && r.point_of_interaction.transaction_data;

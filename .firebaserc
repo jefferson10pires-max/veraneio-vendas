@@ -1,1 +1,25 @@
-{ "projects": { "default": "site-revendedoras-veraneio" } }
+{
+  "projects": {
+    "producao": "site-revendedoras-veraneio",
+    "homologacao": "vitrine-homologacao"
+  },
+  "targets": {
+    "site-revendedoras-veraneio": {
+      "hosting": {
+        "vitrine": [
+          "vitrine-de-semijoias"
+        ],
+        "redirecionar": [
+          "site-revendedoras-veraneio"
+        ]
+      }
+    },
+    "vitrine-homologacao": {
+      "hosting": {
+        "vitrine": [
+          "vitrine-homologacao"
+        ]
+      }
+    }
+  }
+}

@@ -4,7 +4,8 @@
   "scripts": {
     "test": "playwright test",
     "serve": "node e2e/servidor.mjs",
-    "test:regras": "firebase emulators:exec --only firestore --project demo-regras \"node --test e2e/regras.test.mjs\""
+    "test:regras": "firebase emulators:exec --only firestore --project demo-regras \"node --test e2e/regras.test.mjs\"",
+    "test:config": "node --test e2e/config.test.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.2",

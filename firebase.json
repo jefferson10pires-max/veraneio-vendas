@@ -67,10 +67,10 @@
           "destination": "/loja.html"
         }
       ],
-      "site": "vitrine-de-semijoias"
+      "target": "vitrine"
     },
     {
-      "site": "site-revendedoras-veraneio",
+      "target": "redirecionar",
       "public": "redirecionar",
       "redirects": [
         {

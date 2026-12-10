@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { criarAssinaturas, avisoAutentico, conferirAviso, maisMeses, novoPagoAte, DIA, Erro } from "./mp.js";
+import { criarAssinaturas, avisoAutentico, conferirAviso, maisMeses, novoPagoAte, DIA, Erro, urlSite, urlPainel, urlWebhook } from "./mp.js";
 
 const AGORA = Date.UTC(2026, 10, 20, 12);
 function montar({ docs = {}, respostas = {} } = {}) {
@@ -133,4 +133,15 @@ test("conferir aviso: id da URL ou do corpo, com ou sem request-id; sempre exige
   assert.deepEqual(conferirAviso({ assinatura: sig(`id:77;request-id:r1;ts:${ts};`), requestId: "r1", idUrl: "", idCorpo: "77", segredo }), { dataId: "77", variante: "corpo+rid" });
   assert.equal(conferirAviso({ assinatura: sig(`id:55;ts:${ts};`), requestId: "r1", idUrl: "55", segredo: "outro" }), null);
   assert.equal(conferirAviso({ assinatura: sig(`id:55;ts:${ts};`), requestId: "r1", idUrl: "56", segredo }), null);
+});
+
+test("endereço do site por ambiente: URL_SITE do .env, senão produção pelo projeto, senão <projeto>.web.app", () => {
+  assert.equal(urlSite({ URL_SITE: "https://vitrine-homologacao.web.app/" }), "https://vitrine-homologacao.web.app");
+  assert.equal(urlSite({ GCLOUD_PROJECT: "site-revendedoras-veraneio" }), "https://vitrine-de-semijoias.web.app");
+  assert.equal(urlSite({ GCLOUD_PROJECT: "vitrine-homologacao" }), "https://vitrine-homologacao.web.app");
+  assert.equal(urlSite({ FIREBASE_CONFIG: JSON.stringify({ projectId: "vitrine-homologacao" }) }), "https://vitrine-homologacao.web.app");
+  assert.equal(urlSite({ URL_SITE: "javascript:alert(1)", GCLOUD_PROJECT: "site-revendedoras-veraneio" }), "https://vitrine-de-semijoias.web.app");
+  assert.equal(urlSite({}), "https://vitrine-de-semijoias.web.app");
+  assert.equal(urlPainel({ GCLOUD_PROJECT: "vitrine-homologacao" }), "https://vitrine-homologacao.web.app/painel");
+  assert.equal(urlWebhook({ URL_SITE: "https://vitrine-de-semijoias.web.app" }), "https://vitrine-de-semijoias.web.app/api/mp-webhook");
 });
