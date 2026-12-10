@@ -1,6 +1,12 @@
 # Plataforma de lojas Veraneio
 
-Projeto Firebase: **site-revendedoras-veraneio** (plano gratuito Spark).
+| Ambiente | Projeto Firebase | Endereço | Para quê |
+|---|---|---|---|
+| **Produção** (alias `producao`) | `site-revendedoras-veraneio` (Blaze) | https://vitrine-de-semijoias.web.app | As revendedoras e clientes de verdade |
+| **Homologação** (alias `homologacao`) | `vitrine-homologacao` (Blaze, alerta de R$ 10/mês) | https://vitrine-homologacao.web.app | Testar antes, só com dados fictícios e Mercado Pago de TESTE |
+
+Toda mudança vai **primeiro para a homologação**. Só depois de conferida ela é promovida para a produção.
+Na homologação aparece uma faixa laranja "HOMOLOGAÇÃO" no rodapé de todas as telas.
 
 | Endereço | Quem usa | O que tem |
 |---|---|---|
@@ -10,18 +16,60 @@ Projeto Firebase: **site-revendedoras-veraneio** (plano gratuito Spark).
 
 A loja abre em modo demonstração com `?demo` no endereço.
 
-## Publicar ou atualizar o site
+## Publicar (sempre homologação → conferir → produção)
 
-No console do Firebase, abra o **Cloud Shell** (ícone `>_` no canto superior direito) e rode:
+Tudo é feito no **Cloud Shell** (https://shell.cloud.google.com), na pasta `~/veraneio-lojas`.
+Não existe projeto padrão: todo comando precisa de `--project homologacao` ou `--project producao`.
+
+### 1. Atualizar o código e rodar os testes
 
 ```bash
-rm -rf veraneio-lojas && git clone -b lojas-revendedoras --depth 1 https://github.com/jefferson10pires-max/veraneio-vendas veraneio-lojas
-cd veraneio-lojas && firebase deploy --project site-revendedoras-veraneio
+cd ~/veraneio-lojas && git pull origin lojas-revendedoras
+npm run test:regras                 # regras do Firestore no emulador (precisa dar "fail 0")
+npm run test:config                 # cada endereço usa o Firebase certo
+(cd functions && npm test)          # assinatura / Mercado Pago
 ```
 
-## Primeiro acesso do ADM (uma vez)
+Os testes de tela (Playwright) rodam com `npx playwright test -c pw.local.config.ts` numa máquina com navegador.
 
-1. Firebase → Authentication → Usuários → **Adicionar usuário**: cadastre o seu e-mail e uma senha.
+### 2. Publicar na homologação
+
+```bash
+unset GOOGLE_APPLICATION_CREDENTIALS
+firebase deploy --project homologacao --only firestore,hosting:vitrine,functions
+```
+
+A homologação não tem o site de redirecionamento: use sempre `hosting:vitrine` nela.
+
+### 3. Conferir
+
+- Abra https://vitrine-homologacao.web.app/adm, /painel e uma loja de teste (`/loja-gratuita`, `/loja-assinante`, `/loja-vencida`).
+- Assinatura: use os cartões de teste e o Pix de teste do Mercado Pago (credenciais de TESTE, nunca as de produção).
+
+### 4. Promover para a produção (só depois de conferido)
+
+O mesmo código já testado vai para a produção:
+
+```bash
+cd ~/veraneio-lojas && git log --oneline -1   # confira que é o mesmo commit que você aprovou
+npm run test:regras
+unset GOOGLE_APPLICATION_CREDENTIALS
+firebase deploy --project producao --only firestore,hosting,functions
+```
+
+Se a mudança não tem function ou regras, publique só o que mudou, por exemplo `--only hosting`.
+
+### Como os ambientes ficam separados
+
+- `.firebaserc`: aliases `producao` e `homologacao` e os sites de cada um (target `vitrine` e, só na produção, `redirecionar`).
+- `public/config.js`: tem a configuração web dos dois projetos e escolhe pelo endereço: `vitrine-homologacao.web.app` usa a homologação; qualquer outro endereço usa a produção.
+- `functions/.env.producao` e `functions/.env.homologacao`: `URL_SITE` de cada ambiente (usada nos retornos e no webhook do Mercado Pago). Não são segredos.
+- Segredos (`MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`) ficam no Secret Manager de **cada** projeto. Homologação usa só as credenciais de TESTE do Mercado Pago.
+- Dados nunca são copiados da produção para a homologação.
+
+## Primeiro acesso do ADM (uma vez por projeto)
+
+1. Firebase → Authentication → Usuários → **Adicionar usuário**: cadastre o seu e-mail e uma senha (ou use "Esqueci a senha" na tela de login).
 2. Copie o **UID** desse usuário.
 3. Firestore → **Iniciar coleção** `admins` → ID do documento = o UID → campo `nome` = `Jefferson`.
 4. Entre em `/adm`.
@@ -43,6 +91,6 @@ cd veraneio-lojas && firebase deploy --project site-revendedoras-veraneio
 - Logo e banners ficam comprimidos no próprio banco (`lojas/{uid}.logo` e `banners/{uid}`, até 4 banners), sem usar o Storage, que é pago.
 - A regra de preço está em `public/catalogo.js` (`precoFinal`).
 
-Limite do plano grátis: 50 mil leituras e 20 mil gravações por dia. Uma visita na loja gasta cerca de 3 leituras.
+Uma visita na loja gasta cerca de 3 leituras do Firestore.
 
 A pasta `extras/` guarda a versão com Cloud Functions (plano Blaze): sincronização automática da Yampi a cada 6 horas e imagens no Storage. Ela não é publicada.

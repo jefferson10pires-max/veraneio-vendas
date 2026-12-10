@@ -13,3 +13,5 @@ e2e/arquivos/grande.jpg
 *service-account*.json
 *-adminsdk-*.json
 functions/node_modules
+!functions/.env.producao
+!functions/.env.homologacao
