@@ -13,12 +13,12 @@
       appId: "1:761625834649:web:99f81f8c614c3a28fdf408"
     },
     homologacao: {
-      apiKey: "PREENCHER_HOMOLOGACAO",
+      apiKey: "AIzaSyBRK3omXZQi6S_BhMe1fErSGEr4RFdEYZo",
       authDomain: "vitrine-homologacao.firebaseapp.com",
       projectId: "vitrine-homologacao",
       storageBucket: "vitrine-homologacao.firebasestorage.app",
-      messagingSenderId: "PREENCHER_HOMOLOGACAO",
-      appId: "PREENCHER_HOMOLOGACAO"
+      messagingSenderId: "1067520957184",
+      appId: "1:1067520957184:web:8f46c727ca2c8cb8da31e5"
     }
   };
   var h = String(location.hostname || "");
