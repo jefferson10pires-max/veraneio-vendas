@@ -74,3 +74,19 @@ test("adm", async ({ page }) => {
     }
   }
 });
+test("excluir", async ({ page }) => {
+  await page.route(/gstatic\.com\/firebasejs\//, (r) => r.fulfill({ contentType: "text/javascript", body: FAKE }));
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await page.route(/images\.yampi\.(me|io)|wsrv\.nl/, (r) => r.fulfill({ contentType: "image/svg+xml", body: SVG }));
+  await page.addInitScript(([s]) => { (window as any).__FAKE_SEED = s; (window as any).__FAKE_USERS = { "adm@teste.com": { senha: "senha123", uid: "adm1" } }; (window as any).__FAKE_DELAY = {}; }, [seed()] as const);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/adm");
+  await page.locator("#lE, input[type=email], .kpi").first().waitFor();
+  if (await page.getByLabel("E-mail").isVisible().catch(() => false)) { await page.getByLabel("E-mail").fill("adm@teste.com"); await page.getByLabel("Senha").fill("senha123"); await page.getByRole("button", { name: "Entrar" }).click(); }
+  await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click(); await page.waitForTimeout(500);
+  await page.locator(".rescard").first().getByRole("button", { name: /^Excluir conta/ }).scrollIntoViewIfNeeded(); await page.mouse.wheel(0, 120); await page.waitForTimeout(300);
+  await page.screenshot({ path: "/home/claude/prints-exc/1-botao.png" });
+  await page.locator(".rescard").first().getByRole("button", { name: /^Excluir conta/ }).click(); await page.waitForTimeout(300);
+  await page.locator("#exN").fill(String(await page.locator(".rescard b").first().textContent())); await page.locator("#exS").fill("senha123"); await page.waitForTimeout(300);
+  await page.screenshot({ path: "/home/claude/prints-exc/2-confirmar.png" });
+});

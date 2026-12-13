@@ -41,6 +41,14 @@ export async function signInWithEmailAndPassword(a, email, senha) {
   if (!mesmo) avisar(a); // igual ao Firebase: mesmo usuário não dispara de novo
   return { user: a.currentUser };
 }
+export const EmailAuthProvider = { credential: (email, senha) => ({ email, senha }) };
+export async function reauthenticateWithCredential(u, cred) {
+  await sleep(20);
+  const x = (window.__FAKE_USERS || {})[cred.email];
+  if (!u || !x || x.uid !== u.uid || x.senha !== cred.senha) { const e = new Error("bad"); e.code = "auth/invalid-credential"; throw e; }
+  window.__FAKE_REAUTH = (window.__FAKE_REAUTH || 0) + 1;
+  return { user: u };
+}
 export async function createUserWithEmailAndPassword(a, email) { const uid = "u" + Math.random().toString(36).slice(2, 10); a.currentUser = { uid, email }; return { user: a.currentUser }; }
 export async function signOut(a) { a.currentUser = null; localStorage.removeItem(LU + ":" + a.nome); avisar(a); }
 export const inMemoryPersistence = { tipo: "memoria" };

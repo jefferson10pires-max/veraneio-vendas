@@ -504,6 +504,15 @@ test("R40 assinatura manual: ADM grava forma, desde e valor, e lança pagamentos
   await assertSucceeds(deleteDoc(doc(adm(), "planos/rev/manuais/abc123def")));
 });
 
+test("R41 registro de contas excluídas: só o ADM lê e ninguém grava pelo app", async () => {
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), "exclusoes/e1"), { uid: "x", nome: "Loja" }); });
+  await assertSucceeds(getDoc(doc(adm(), "exclusoes/e1")));
+  await assertFails(getDoc(doc(rev(), "exclusoes/e1")));
+  await assertFails(getDoc(doc(visitante(), "exclusoes/e1")));
+  await assertFails(setDoc(doc(adm(), "exclusoes/e2"), { uid: "y" }));
+  await assertFails(setDoc(doc(rev(), "exclusoes/e3"), { uid: "y" }));
+});
+
 // --- R99: tudo que o app gravou nos testes do painel/ADM (e2e/escritas-gravadas.json, gerado por `npm test`)
 // é reproduzido aqui com as regras reais. Pega casos em que o app grava algo que as regras recusam.
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

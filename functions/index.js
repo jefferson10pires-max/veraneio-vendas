@@ -7,6 +7,7 @@ import { initializeApp } from "firebase-admin/app";
 import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { criarAssinaturas, conferirAviso, Erro } from "./mp.js";
+import { excluirLoja } from "./excluir.js";
 
 initializeApp();
 const db = getFirestore();
@@ -61,7 +62,7 @@ async function quem(req) {
   let u;
   try { u = await getAuth().verifyIdToken(m[1], true); } catch (e) { throw new Erro("sem_login", 401); }
   const [loja, admin] = await Promise.all([db.doc(`lojas/${u.uid}`).get(), db.doc(`admins/${u.uid}`).get()]);
-  return { uid: u.uid, email: u.email || "", loja: loja.exists, admin: admin.exists };
+  return { uid: u.uid, email: u.email || "", loja: loja.exists, admin: admin.exists, authTime: u.auth_time };
 }
 
 async function rotaAssinatura(req, res) {
@@ -81,6 +82,23 @@ async function rotaAssinatura(req, res) {
     case "sincronizar": return res.json({ cartao: limpa(await s.sincronizarCartao(eu.uid)) });
     default: throw new Erro("acao", 400);
   }
+}
+
+/* ADM exclui a conta de uma revendedora (senha confirmada no navegador há no máximo 5 minutos + nome da loja digitado) */
+async function rotaExcluir(req, res) {
+  if (req.method !== "POST") throw new Erro("metodo", 405);
+  const eu = await quem(req);
+  const b = req.body && typeof req.body === "object" ? req.body : {};
+  const r = await excluirLoja({
+    get: store.get,
+    apagarTudo: (p) => db.recursiveDelete(db.doc(p)),
+    apagarUsuario: (uid) => getAuth().deleteUser(uid),
+    cancelarCartao: (uid) => servico().cancelarCartao(uid),
+    registrar: (d) => db.collection("exclusoes").add({ ...d, em: Timestamp.fromMillis(d.em) }),
+    agora: () => Date.now(),
+  }, { eu, uid: b.uid, confirma: b.confirma });
+  logger.info("conta de revendedora excluída", { uid: r.uid, por: eu.uid });
+  return res.json(r);
 }
 
 async function rotaWebhook(req, res) {
@@ -112,6 +130,7 @@ export const api = onRequest(
     try {
       if (req.path.endsWith("/assinatura")) return await rotaAssinatura(req, res);
       if (req.path.endsWith("/mp-webhook")) return await rotaWebhook(req, res);
+      if (req.path.endsWith("/adm/excluir-loja")) return await rotaExcluir(req, res);
       return res.status(404).json({ erro: "rota" });
     } catch (e) {
       if (e instanceof Erro) return res.status(e.status).json({ erro: e.codigo });

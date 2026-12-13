@@ -2481,3 +2481,49 @@ test.describe("DS1 descontos em massa", () => {
     expect(erros).toEqual([]);
   });
 });
+
+test.describe("EX1 excluir conta (ADM)", () => {
+  test("EX1-H1 só com nome certo e senha certa; senha errada não chama o servidor; erro do servidor não some com a loja; sucesso tira da lista", async ({ page }) => {
+    const erros = await preparar(page, { seed: seed(10) });
+    const pedidos: any[] = [];
+    let resposta: any = { status: 502, body: { erro: "cartao_nao_cancelou" } };
+    await page.route("**/api/adm/excluir-loja", async (r) => {
+      pedidos.push({ auth: r.request().headers()["authorization"], body: r.request().postDataJSON() });
+      await r.fulfill({ status: resposta.status, contentType: "application/json", body: JSON.stringify(resposta.body) });
+    });
+    await page.goto("/adm");
+    await page.getByLabel("E-mail").fill("adm@teste.com"); await page.getByLabel("Senha").fill("senha123");
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click();
+    const nome = await page.locator(".rescard b").first().textContent();
+    await page.getByRole("button", { name: `Excluir conta de ${nome}` }).click();
+    const f = page.locator("#sheet");
+    await expect(f).toContainText("Isso não tem volta");
+    const ok = page.getByRole("button", { name: "Excluir conta para sempre" });
+    await expect(ok).toBeDisabled();
+    await f.getByLabel(/digite o nome da loja/).fill("outro nome");
+    await f.getByLabel("Sua senha de ADM").fill("senha123");
+    await expect(ok).toBeDisabled();
+    await f.getByLabel(/digite o nome da loja/).fill("  " + String(nome).toUpperCase() + " ");
+    await f.getByLabel("Sua senha de ADM").fill("errada99");
+    await ok.click();
+    await expect(page.locator("#exE")).toHaveText("Senha incorreta.");
+    expect(pedidos.length).toBe(0);
+    await expect(f.getByLabel("Sua senha de ADM")).toHaveValue("");
+    // servidor recusa (cartão não cancelou): mensagem clara e a loja continua
+    await f.getByLabel("Sua senha de ADM").fill("senha123");
+    await ok.click();
+    await expect(page.locator("#exE")).toContainText("Nada foi apagado");
+    expect(pedidos.length).toBe(1);
+    expect(pedidos[0].auth).toMatch(/^Bearer /);
+    expect(pedidos[0].body).toMatchObject({ uid: "u1" });
+    // sucesso
+    resposta = { status: 200, body: { ok: true, uid: "u1" } };
+    await f.getByLabel("Sua senha de ADM").fill("senha123");
+    await ok.click();
+    await expect(page.locator("#toast")).toContainText(`Conta de ${nome} excluída`);
+    await expect(page.locator(".rescard", { hasText: String(nome) })).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).__FAKE_REAUTH)).toBe(2);
+    expect(erros.filter((e: string) => !/502/.test(e))).toEqual([]);
+  });
+});

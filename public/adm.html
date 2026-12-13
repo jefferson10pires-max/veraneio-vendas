@@ -188,6 +188,8 @@ a{color:inherit}
 .rescard .h .logo{width:42px;height:42px;font-size:20px}
 .rescard .h b{display:block;font-size:16px;line-height:1.2}
 .vfs{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}.vfs legend{font-size:13px;font-weight:600;margin-bottom:6px;padding:0}.vop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.vop input[type=radio]{width:20px;height:20px;margin:0;flex:none}.vop label{font-weight:500;font-size:15px;margin:0}.vop input[type=date]{max-width:180px}
+.btn-exc{color:#b3261e}.btn-danger{background:#b3261e;color:#fff;border-color:#b3261e}.btn-danger:disabled{opacity:.45}
+.exwarn{border:1px solid #f0b8b4;background:#fdecea;color:#5c1410;border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.45}.exwarn ul{margin:6px 0;padding-left:18px}.exwarn .hint{display:block;margin-top:6px;color:#7a2a24}
 .kvbox{border:1px solid var(--line);border-radius:14px;padding:12px 14px}.kvbox h4{margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:600}
 .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}.kvbox h4+.kv{border-top:0}.kv span{color:var(--muted)}.kv b{text-align:right;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .pgls{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}.pgl{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg);border-radius:10px;padding:8px 10px}.pgl small{display:block;color:var(--muted);font-size:12px}
@@ -581,9 +583,10 @@ function tRes(){
   $("rq").oninput=e=>{ui.q=e.target.value;const p=e.target.selectionStart;tRes();$("rq").focus();$("rq").setSelectionRange(p,p)};
   $("rst").onchange=e=>{ui.st=e.target.value;tRes()};
   $("pzAbre").onclick=formPlanos;$("fgAbre").onclick=formFimGratisTodas;
-  $("rl").onclick=async e=>{const b=e.target.closest("[data-st],[data-cp],[data-lk],[data-pl],[data-fg],[data-as]");if(!b)return;
-    const lj=LOJAS.find(x=>x.uid===(b.dataset.st||b.dataset.cp||b.dataset.lk||b.dataset.pl||b.dataset.fg||b.dataset.as));
-    if(b.dataset.as)verAssinatura(lj);
+  $("rl").onclick=async e=>{const b=e.target.closest("[data-st],[data-cp],[data-lk],[data-pl],[data-fg],[data-as],[data-exc]");if(!b)return;
+    const lj=LOJAS.find(x=>x.uid===(b.dataset.st||b.dataset.cp||b.dataset.lk||b.dataset.pl||b.dataset.fg||b.dataset.as||b.dataset.exc));
+    if(b.dataset.exc)formExcluir(lj);
+    else if(b.dataset.as)verAssinatura(lj);
     else if(b.dataset.fg)formFimGratis(lj);
     else if(b.dataset.pl){if(planoDe(lj.uid)==="assinante")formGratuito(lj);else formManual(lj,false)}
     else if(b.dataset.st){const nv=lj.status==="ativa"?"pausada":"ativa";try{await updateDoc(doc(db,"lojas",lj.uid),{status:nv});lj.status=nv;tRes();toast(nv==="ativa"?"Loja reativada":"Loja pausada")}catch(err){toast("Não foi possível mudar o status.")}}
@@ -602,8 +605,39 @@ function resCard(l){const a=ag(l.uid);return `<div class="rescard">
     <button class="btn btn-ghost btn-sm" type="button" data-as="${esc(l.uid)}" aria-label="Assinatura de ${esc(l.nome)}">Assinatura</button>
     <button class="btn btn-ghost btn-sm" type="button" data-pl="${esc(l.uid)}">${planoDe(l.uid)==="assinante"?"Voltar para gratuito":"Tornar assinante"}</button>
     ${planoDe(l.uid)==="gratuito"?`<button class="btn btn-ghost btn-sm" type="button" data-fg="${esc(l.uid)}" aria-label="Prazo grátis de ${esc(l.nome)}">Prazo grátis</button>`:""}
-    ${l.whats?`<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum(l.whats)}" target="_blank" rel="noopener" aria-label="WhatsApp">${I.chat}</a>`:""}</div></div>`}
+    ${l.whats?`<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum(l.whats)}" target="_blank" rel="noopener" aria-label="WhatsApp">${I.chat}</a>`:""}
+    <button class="btn btn-ghost btn-sm btn-exc" type="button" data-exc="${esc(l.uid)}" aria-label="Excluir conta de ${esc(l.nome)}">Excluir conta</button></div></div>`}
 
+/* ---------- excluir a conta de uma revendedora (só ADM, com senha e nome da loja) ---------- */
+const MSG_EXC={confirme_senha:"Confirme a sua senha de novo.",nome_nao_confere:"O nome digitado não é igual ao da loja.",cartao_nao_cancelou:"Não foi possível cancelar o cartão dela no Mercado Pago agora. Nada foi apagado. Tente de novo em alguns minutos.",
+  conta_adm:"Esta conta é de um administrador e não pode ser excluída aqui.",propria_conta:"Você não pode excluir a sua própria conta.",nao_existe:"Esta loja já não existe.",so_adm:"Só o ADM pode excluir contas."};
+function formExcluir(lj){const s=sit(lj.uid),c=(ASSIN[lj.uid]||{}).cartao,cartaoAtivo=c&&["authorized","pending","paused"].includes(c.status);
+  abrir(`${head("Excluir conta")}<form class="px" id="exf" novalidate style="display:flex;flex-direction:column;gap:12px;padding-bottom:18px">
+    <div class="exwarn"><b>Isso não tem volta.</b> A conta de <b>${esc(lj.nome)}</b> (/${esc(lj.slug)}) será apagada para sempre:
+      <ul><li>a loja sai do ar e o endereço fica livre;</li><li>o login dela deixa de existir;</li><li>pedidos, vendas, peças próprias, avaliações, preços e histórico de pagamentos são apagados.</li>
+      ${cartaoAtivo?`<li>a assinatura no cartão é <b>cancelada</b> no Mercado Pago antes.</li>`:""}</ul>
+      ${s.assinante?`<span>Ela está como <b>assinante</b>${s.pagoAte?` até ${dataBR(s.pagoAte)}`:""}.</span>`:""}
+      <span class="hint">Se quiser só tirar do ar, use <b>Pausar</b>.</span></div>
+    <div class="field"><label for="exN">Para confirmar, digite o nome da loja: <b>${esc(lj.nome)}</b></label><input id="exN" type="text" autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="exS">Sua senha de ADM</label><input id="exS" type="password" autocomplete="current-password"></div>
+    <span class="hint" id="exE" role="alert"></span>
+    <button class="btn btn-danger" type="submit" id="exOk" disabled>Excluir conta para sempre</button></form>`);
+  const ok=()=>{$("exOk").disabled=!(normN($("exN").value)===normN(lj.nome)&&$("exS").value.length>=6)};
+  $("exN").oninput=ok;$("exS").oninput=ok;
+  $("exf").onsubmit=async e=>{e.preventDefault();const E=$("exE");E.textContent="";if($("exOk").disabled)return;
+    $("exOk").disabled=true;$("exOk").textContent="Excluindo…";
+    const volta=msg=>{E.textContent=msg;$("exOk").textContent="Excluir conta para sempre";ok()};
+    try{await A.reauthenticateWithCredential(auth.currentUser,A.EmailAuthProvider.credential(auth.currentUser.email,$("exS").value))}
+    catch(err){$("exS").value="";return volta(/too-many/.test(err&&err.code||"")?"Muitas tentativas. Espere um pouco e tente de novo.":"Senha incorreta.")}
+    $("exS").value="";
+    try{const t=await A.getIdToken(auth.currentUser,true);
+      const r=await fetch("/api/adm/excluir-loja",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+t},body:JSON.stringify({uid:lj.uid,confirma:$("exN").value})});
+      const j=await r.json().catch(()=>({}));if(!r.ok)return volta(MSG_EXC[j.erro]||"Não foi possível excluir agora. Nada foi apagado ou a exclusão ficou pela metade; abra a lista de novo e confira.")}
+    catch(err){console.error(err);return volta("Sem conexão. Confira a internet e tente de novo.")}
+    LOJAS=LOJAS.filter(x=>x.uid!==lj.uid);delete PLANOS[lj.uid];delete ASSIN[lj.uid];delete CONTAS[lj.uid];
+    fechar();tRes();toast(`Conta de ${lj.nome} excluída`)};
+}
+const normN=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").trim().replace(/\s+/g," ").toLowerCase();
 /* ---------- plano / assinatura de cada revendedora ---------- */
 function pillPlano(uid){const s=sit(uid);
   if(s.assinante)return `<span class="pill pl-assinante ${s.atrasado?"pl-vencido":""}">${s.atrasado?"Pagamento atrasado":"Assinante"}</span>`;
