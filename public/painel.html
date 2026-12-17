@@ -548,9 +548,13 @@ function folhaCartao(){const w=abrirFolha("Assinar no cartão",`<p style="margin
           await recarregarPlano();toast("Assinatura feita. Você é Assinante!")})
           .catch(e=>{$("cfE").textContent=erroPag(e);throw e})}})})
   .catch(()=>{if(vivo)$("mpCard").innerHTML=`<p role="alert">Não foi possível carregar o formulário do Mercado Pago. Confira a internet e tente de novo.</p>`})}
+const MOTIVOS_CC=[["preco","Achei caro"],["nao_vendo","Não estou vendendo"],["outra_plataforma","Vou usar outra plataforma"],["dificil","Achei difícil de usar"],["tempo","Estou sem tempo agora"],["outro","Outro motivo"]];
 function folhaCancelar(){abrirFolha("Cancelar assinatura",`<p style="margin:0">A cobrança mensal no cartão para.${S.pagoAte?` Você continua Assinante até <b>${dataBR(S.pagoAte)}</b>.`:""} Depois disso, suas peças próprias saem da loja.</p>
+    <div class="field"><label for="ccM">Por que está cancelando? (opcional)</label><select id="ccM"><option value="">Escolha</option>${MOTIVOS_CC.map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select></div>
+    <div class="field"><label for="ccT">Quer contar mais? (opcional)</label><textarea id="ccT" rows="2" maxlength="300" placeholder="Sua opinião ajuda a melhorar"></textarea></div>
     <p class="hint" id="ccE" role="alert"></p><button class="btn btn-brand" type="button" id="ccOk">Cancelar assinatura</button>`);
-  $("ccOk").onclick=async()=>{$("ccOk").disabled=true;try{await apiPag("cancelar");fecharFolha();await recarregarPlano();toast("Assinatura cancelada")}
+  $("ccOk").onclick=async()=>{$("ccOk").disabled=true;const cod=$("ccM").value,txt=$("ccT").value.trim().slice(0,300);
+    try{await apiPag("cancelar",cod||txt?{motivo:{codigo:cod||"outro",texto:txt}}:{});fecharFolha();await recarregarPlano();toast("Assinatura cancelada")}
     catch(e){$("ccE").textContent=erroPag(e);$("ccOk").disabled=false}}}
 /* selo do plano no Início: assinante, gratuito com dias restantes, ou gratuito encerrado */
 function seloPlano(){if(PLANO==="assinante")return `<span class="plano assinante ${S.atrasado?"vencido":""}" aria-label="Seu acesso ao app">Assinante${S.atrasado?" · pagamento atrasado":""}</span>`;

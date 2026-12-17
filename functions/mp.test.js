@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { criarAssinaturas, avisoAutentico, conferirAviso, maisMeses, novoPagoAte, DIA, Erro, urlSite, urlPainel, urlWebhook } from "./mp.js";
+import { motivoLimpo, criarAssinaturas, avisoAutentico, conferirAviso, maisMeses, novoPagoAte, DIA, Erro, urlSite, urlPainel, urlWebhook } from "./mp.js";
 
 const AGORA = Date.UTC(2026, 10, 20, 12);
 function montar({ docs = {}, respostas = {} } = {}) {
@@ -144,4 +144,20 @@ test("endereço do site por ambiente: URL_SITE do .env, senão produção pelo p
   assert.equal(urlSite({}), "https://vitrine-de-semijoias.web.app");
   assert.equal(urlPainel({ GCLOUD_PROJECT: "vitrine-homologacao" }), "https://vitrine-homologacao.web.app/painel");
   assert.equal(urlWebhook({ URL_SITE: "https://vitrine-de-semijoias.web.app" }), "https://vitrine-de-semijoias.web.app/api/mp-webhook");
+});
+
+test("cancelar cartão guarda quem cancelou e o motivo (limpo); ADM sem motivo", async () => {
+  const { s, banco } = montar({ docs: { "lojas/u1": {}, "assinaturas/u1": { cartao: { id: "pre1", status: "authorized" } }, "lojas/u2": {}, "assinaturas/u2": { cartao: { id: "pre2", status: "authorized" } } },
+    respostas: { "PUT /preapproval/pre1": { status: "cancelled" }, "PUT /preapproval/pre2": { status: "cancelled" } } });
+  await s.cancelarCartao("u1", { por: "revendedora", motivo: { codigo: "preco", texto: "  caro <b>demais</b>\n" } });
+  assert.equal(banco["assinaturas/u1"].cartao.status, "cancelled");
+  assert.equal(banco["assinaturas/u1"].cartao.canceladoPor, "revendedora");
+  assert.deepEqual(banco["assinaturas/u1"].cartao.motivo, { codigo: "preco", texto: "caro b demais /b" });
+  assert.ok(banco["assinaturas/u1"].cartao.canceladoEm);
+  await s.cancelarCartao("u2", { por: "adm" });
+  assert.equal(banco["assinaturas/u2"].cartao.canceladoPor, "adm");
+  assert.equal(banco["assinaturas/u2"].cartao.motivo, undefined);
+  assert.equal(motivoLimpo({ codigo: "hack" }), null);
+  assert.deepEqual(motivoLimpo({ codigo: "hack", texto: "x" }), { codigo: "outro", texto: "x" });
+  assert.equal(motivoLimpo("texto solto"), null);
 });

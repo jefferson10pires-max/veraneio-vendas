@@ -188,6 +188,9 @@ a{color:inherit}
 .rescard .h .logo{width:42px;height:42px;font-size:20px}
 .rescard .h b{display:block;font-size:16px;line-height:1.2}
 .vfs{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}.vfs legend{font-size:13px;font-weight:600;margin-bottom:6px;padding:0}.vop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.vop input[type=radio]{width:20px;height:20px;margin:0;flex:none}.vop label{font-weight:500;font-size:15px;margin:0}.vop input[type=date]{max-width:180px}
+.canc{margin-top:6px;border-radius:10px;padding:7px 10px;font-size:13px;line-height:1.4}.canc span{color:inherit;opacity:.85}.canc-pediu{background:#fff4dc;color:#7a4b00}.canc-cancelado,.canc-vencido{background:#fdecea;color:#8a1f16}
+.cls{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.cl{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:8px}.cl>div:first-child{flex:1;min-width:200px}.cl small{display:block;color:var(--muted);font-size:12px}
+.cbdg{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b3261e;color:#fff;font-size:11px;font-weight:700;margin-left:4px}
 .btn-exc{color:#b3261e}.btn-danger{background:#b3261e;color:#fff;border-color:#b3261e}.btn-danger:disabled{opacity:.45}
 .exwarn{border:1px solid #f0b8b4;background:#fdecea;color:#5c1410;border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.45}.exwarn ul{margin:6px 0;padding-left:18px}.exwarn .hint{display:block;margin-top:6px;color:#7a2a24}
 .kvbox{border:1px solid var(--line);border-radius:14px;padding:12px 14px}.kvbox h4{margin:0 0 6px;font-size:13px;color:var(--muted);font-weight:600}
@@ -271,7 +274,7 @@ const [{initializeApp},A,F,C]=await Promise.all([import(SDK+"firebase-app.js"),i
 /* app com nome próprio: a sessão do ADM fica separada da sessão do painel da revendedora no mesmo navegador */
 const fbApp=initializeApp(CFG,"adm"),auth=A.getAuth(fbApp),db=F.getFirestore(fbApp);
 const mini=(u,t=120)=>/^https:\/\/images\.yampi\.me\//.test(u||"")?`https://images.yampi.io/unsafe/fit-in/${t}x${t}/filters:background_color(white):upscale()/${u}`:(u||"");
-const {doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,collection,collectionGroup,query,where,serverTimestamp,increment,Timestamp,writeBatch,runTransaction,deleteField}=F;
+const {doc,getDoc,getDocs,setDoc,updateDoc,deleteDoc,collection,collectionGroup,query,where,serverTimestamp,increment,Timestamp,writeBatch,runTransaction,deleteField,orderBy,limit}=F;
 /* segunda instância só para criar o login da revendedora sem deslogar o ADM */
 /* sessão só na memória: se a aba fechar no meio, o login da revendedora não fica salvo neste navegador */
 const auth2=A.initializeAuth(initializeApp(CFG,"criar-revendedora"),{persistence:A.inMemoryPersistence});
@@ -571,18 +574,18 @@ async function tVendasRede(){
 
 /* ---------- REVENDEDORAS ---------- */
 function tRes(){
-  const q=norm(ui.q),l=LOJAS.filter(x=>(ui.st==="todas"||(ui.st==="vencido"?vencido(x.uid):ui.st==="foradoar"?sit(x.uid).foraDoAr:ui.st==="manual"?planoDe(x.uid)==="assinante"&&((PLANOS[x.uid]||{}).origem||"manual")==="manual":ui.st==="assinante"||ui.st==="gratuito"?planoDe(x.uid)===ui.st:x.status===ui.st))&&(!q||norm(`${x.nome} ${x.resp} ${x.cidade} ${x.slug}`).includes(q)));
+  const q=norm(ui.q),l=LOJAS.filter(x=>(ui.st==="todas"||(ui.st==="vencido"?vencido(x.uid):ui.st==="foradoar"?sit(x.uid).foraDoAr:ui.st==="pediu"?(cancInfo(x.uid)||{}).tipo==="pediu":ui.st==="cancelado"?["cancelado","vencido"].includes((cancInfo(x.uid)||{}).tipo):ui.st==="manual"?planoDe(x.uid)==="assinante"&&((PLANOS[x.uid]||{}).origem||"manual")==="manual":ui.st==="assinante"||ui.st==="gratuito"?planoDe(x.uid)===ui.st:x.status===ui.st))&&(!q||norm(`${x.nome} ${x.resp} ${x.cidade} ${x.slug}`).includes(q)));
   $("main").innerHTML=`<div class="box"><div class="row" style="justify-content:space-between"><h2>Revendedoras</h2><button class="btn btn-brand btn-sm" type="button" id="nova">+ Nova</button></div>
     <div class="tools"><label class="sbox"><span class="sr">Buscar</span>${I.search}<input id="rq" type="search" placeholder="Loja, nome ou cidade" value="${esc(ui.q)}"></label>
-      <select id="rst" aria-label="Status"><option value="todas">Todas (${LOJAS.length})</option><option value="ativa" ${ui.st==="ativa"?"selected":""}>Ativas</option><option value="pausada" ${ui.st==="pausada"?"selected":""}>Pausadas</option><option value="assinante" ${ui.st==="assinante"?"selected":""}>Assinantes (${LOJAS.filter(x=>planoDe(x.uid)==="assinante").length})</option><option value="manual" ${ui.st==="manual"?"selected":""}>Assinantes manuais (${LOJAS.filter(x=>planoDe(x.uid)==="assinante"&&((PLANOS[x.uid]||{}).origem||"manual")==="manual").length})</option><option value="gratuito" ${ui.st==="gratuito"?"selected":""}>Gratuitas (${LOJAS.filter(x=>planoDe(x.uid)==="gratuito").length})</option>${DIAS_GRATIS||LOJAS.some(x=>sit(x.uid).gratisAte)?`<option value="vencido" ${ui.st==="vencido"?"selected":""}>Gratuito encerrado (${LOJAS.filter(x=>vencido(x.uid)).length})</option>`:""}${LOJAS.some(x=>sit(x.uid).foraDoAr)?`<option value="foradoar" ${ui.st==="foradoar"?"selected":""}>Vitrine fora do ar (${LOJAS.filter(x=>sit(x.uid).foraDoAr).length})</option>`:""}</select></div>
-    <div class="row" style="align-items:center;gap:10px;margin-top:4px"><button class="btn btn-ghost btn-sm" type="button" id="pzAbre">Planos e cobrança</button><button class="btn btn-ghost btn-sm" type="button" id="fgAbre">Fim do grátis (todas)</button>
+      <select id="rst" aria-label="Status"><option value="todas">Todas (${LOJAS.length})</option><option value="ativa" ${ui.st==="ativa"?"selected":""}>Ativas</option><option value="pausada" ${ui.st==="pausada"?"selected":""}>Pausadas</option><option value="assinante" ${ui.st==="assinante"?"selected":""}>Assinantes (${LOJAS.filter(x=>planoDe(x.uid)==="assinante").length})</option><option value="manual" ${ui.st==="manual"?"selected":""}>Assinantes manuais (${LOJAS.filter(x=>planoDe(x.uid)==="assinante"&&((PLANOS[x.uid]||{}).origem||"manual")==="manual").length})</option><option value="pediu" ${ui.st==="pediu"?"selected":""}>Pediram cancelamento (${LOJAS.filter(x=>(cancInfo(x.uid)||{}).tipo==="pediu").length})</option><option value="cancelado" ${ui.st==="cancelado"?"selected":""}>Canceladas ou vencidas (${LOJAS.filter(x=>["cancelado","vencido"].includes((cancInfo(x.uid)||{}).tipo)).length})</option><option value="gratuito" ${ui.st==="gratuito"?"selected":""}>Gratuitas (${LOJAS.filter(x=>planoDe(x.uid)==="gratuito").length})</option>${DIAS_GRATIS||LOJAS.some(x=>sit(x.uid).gratisAte)?`<option value="vencido" ${ui.st==="vencido"?"selected":""}>Gratuito encerrado (${LOJAS.filter(x=>vencido(x.uid)).length})</option>`:""}${LOJAS.some(x=>sit(x.uid).foraDoAr)?`<option value="foradoar" ${ui.st==="foradoar"?"selected":""}>Vitrine fora do ar (${LOJAS.filter(x=>sit(x.uid).foraDoAr).length})</option>`:""}</select></div>
+    <div class="row" style="align-items:center;gap:10px;margin-top:4px"><button class="btn btn-ghost btn-sm" type="button" id="pzAbre">Planos e cobrança</button><button class="btn btn-ghost btn-sm" type="button" id="fgAbre">Fim do grátis (todas)</button><button class="btn btn-ghost btn-sm" type="button" id="ccAbre">Cancelamentos${LOJAS.some(x=>(cancInfo(x.uid)||{}).tipo==="pediu")?` <span class="cbdg">${LOJAS.filter(x=>(cancInfo(x.uid)||{}).tipo==="pediu").length}</span>`:""}</button>
       <span class="hint">Grátis: ${DIAS_GRATIS?`${DIAS_GRATIS} dias`:"sem prazo"} · Assinatura: ${CFG_PL.valor?`${brl(CFG_PL.valor)}/mês no cartão · ${brl(CFG_PL.valorPix||CFG_PL.valor)} no Pix`:"valor não definido"}${CFG_PL.tolerancia?` · tolerância ${CFG_PL.tolerancia} dias`:""} · vitrine sai do ar ${CFG_PL.carenciaVitrine??5} dias depois</span></div>
     <div class="leads" id="rl">${l.length?l.map(resCard).join(""):`<p class="hint">Nenhuma revendedora encontrada.</p>`}</div>
     <span class="hint">Números dos últimos 30 dias. Pausar tira a loja do ar sem apagar nada.</span></div>`;
   $("nova").onclick=formNova;
   $("rq").oninput=e=>{ui.q=e.target.value;const p=e.target.selectionStart;tRes();$("rq").focus();$("rq").setSelectionRange(p,p)};
   $("rst").onchange=e=>{ui.st=e.target.value;tRes()};
-  $("pzAbre").onclick=formPlanos;$("fgAbre").onclick=formFimGratisTodas;
+  $("pzAbre").onclick=formPlanos;$("fgAbre").onclick=formFimGratisTodas;$("ccAbre").onclick=verCancelamentos;
   $("rl").onclick=async e=>{const b=e.target.closest("[data-st],[data-cp],[data-lk],[data-pl],[data-fg],[data-as],[data-exc]");if(!b)return;
     const lj=LOJAS.find(x=>x.uid===(b.dataset.st||b.dataset.cp||b.dataset.lk||b.dataset.pl||b.dataset.fg||b.dataset.as||b.dataset.exc));
     if(b.dataset.exc)formExcluir(lj);
@@ -598,7 +601,7 @@ function resCard(l){const a=ag(l.uid);return `<div class="rescard">
   <div class="h"><span class="logo" style="background:${corOk(l.cor)}">${/^(data:image\/|https:)/i.test(String(l.logo||""))?`<img alt="" src="${esc(l.logo)}">`:esc(initials(l.nome))}</span>
     <div style="flex:1;min-width:0"><b>${esc(l.nome)}</b><span class="hint">${esc([l.resp,l.cidade].filter(Boolean).join(" · "))}</span></div><span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="pill ${esc(l.status)}">${l.status==="ativa"?"Ativa":"Pausada"}</span>${pillPlano(l.uid)}</span></div>
   <div class="mini"><div><b class="num">${int(a.acessos)}</b><span>Acessos</span></div><div><b class="num">${a.pedidos}</b><span>Pedidos</span></div><div><b class="num">${a.aband}</b><span>Abandon.</span></div><div><b class="num">${a.valor>=1000?"R$ "+(a.valor/1000).toLocaleString("pt-BR",{maximumFractionDigits:1})+" mil":brl(Math.round(a.valor)).replace(",00","")}</b><span>Em pedidos</span></div></div>
-  ${linhaAssinatura(l.uid)}
+  ${linhaAssinatura(l.uid)}${linhaCanc(l.uid)}
   <div class="hint">${(PLANOS[l.uid]||{}).primeiroAcesso?`1º acesso em ${dataBR(PLANOS[l.uid].primeiroAcesso)}${planoDe(l.uid)==="gratuito"&&!sit(l.uid).gratisAte?` (${diasDesde(PLANOS[l.uid].primeiroAcesso)} dias${resta(l.uid)===null?"":resta(l.uid)>0?` · faltam ${resta(l.uid)}`:resta(l.uid)===0?" · encerrou hoje":` · encerrou há ${-resta(l.uid)}`})`:""}`:"Ainda não acessou o painel"}${txtFimGratis(l.uid)} · ${ultimoTxt(l.ultimoAcesso)} · /${esc(l.slug)}</div>
   <div class="row"><a class="btn btn-ghost btn-sm" href="/${esc(l.slug)}" target="_blank" rel="noopener">Ver loja</a><button class="btn btn-ghost btn-sm" type="button" data-cp="${esc(l.uid)}">${I.copy}Link</button>
     <button class="btn btn-ghost btn-sm" type="button" data-lk="${esc(l.uid)}">Acesso</button><button class="btn btn-ghost btn-sm" type="button" data-st="${esc(l.uid)}">${l.status==="ativa"?"Pausar":"Reativar"}</button>
@@ -608,6 +611,41 @@ function resCard(l){const a=ag(l.uid);return `<div class="rescard">
     ${l.whats?`<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum(l.whats)}" target="_blank" rel="noopener" aria-label="WhatsApp">${I.chat}</a>`:""}
     <button class="btn btn-ghost btn-sm btn-exc" type="button" data-exc="${esc(l.uid)}" aria-label="Excluir conta de ${esc(l.nome)}">Excluir conta</button></div></div>`}
 
+/* ---------- cancelamentos: quem pediu (ainda com acesso), quem já está cancelada e contas excluídas ---------- */
+const MOTIVO_TXT={preco:"Achou caro",nao_vendo:"Não está vendendo",outra_plataforma:"Vai usar outra plataforma",dificil:"Achou difícil de usar",tempo:"Sem tempo agora",outro:"Outro motivo"};
+/* pediu: cancelou o cartão e ainda está no período pago · cancelado: cancelou e o período acabou, ou a assinatura venceu sem renovar */
+function cancInfo(uid){const s=sit(uid),c=(ASSIN[uid]||{}).cartao;
+  if(c&&c.status==="cancelled"){const base={em:tMs(c.canceladoEm),por:c.canceladoPor||"",motivo:c.motivo||null,ate:s.pagoAte};
+    if(s.assinante&&!s.semVencimento)return {tipo:"pediu",...base};
+    if(!s.assinante)return {tipo:"cancelado",...base}}
+  if(s.expirou)return {tipo:"vencido",em:tMs(s.pagoAte),por:"",motivo:null,ate:s.pagoAte};
+  return null}
+const motivoTxt=m=>m?[MOTIVO_TXT[m.codigo]||"",m.texto?`“${m.texto}”`:""].filter(Boolean).join(" · "):"";
+function linhaCanc(uid){const k=cancInfo(uid);if(!k)return "";
+  const quem=k.por==="adm"?"pelo ADM":k.por==="revendedora"?"por ela":"";
+  const t=k.tipo==="pediu"?`Pediu cancelamento${k.em?` em ${dataBR(k.em)}`:""}${quem?` (${quem})`:""} · acesso até ${dataBR(k.ate)}`
+    :k.tipo==="cancelado"?`Assinatura cancelada${k.em?` em ${dataBR(k.em)}`:""}${quem?` (${quem})`:""}${k.ate?` · acabou em ${dataBR(k.ate)}`:""}`
+    :`Assinatura vencida em ${dataBR(k.ate)} sem renovar`;
+  const m=motivoTxt(k.motivo);
+  return `<div class="canc canc-${k.tipo}">${esc(t)}${m?`<br><span>Motivo: ${esc(m)}</span>`:""}</div>`}
+let EXCL=null;
+async function verCancelamentos(){
+  const grupo=t=>LOJAS.filter(x=>(cancInfo(x.uid)||{}).tipo===t||(t==="cancelado"&&(cancInfo(x.uid)||{}).tipo==="vencido")).sort((a,b)=>(cancInfo(b.uid).em||0)-(cancInfo(a.uid).em||0));
+  const pediu=grupo("pediu"),canc=grupo("cancelado");
+  const linha=l=>{const k=cancInfo(l.uid),em=(CONTAS[l.uid]||{}).email;return `<li class="cl"><div><b>${esc(l.nome)}</b><small>/${esc(l.slug)}${em?` · ${esc(em)}`:""}</small>${linhaCanc(l.uid)}</div>
+    <div class="row" style="gap:6px">${l.whats?`<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum(l.whats)}" target="_blank" rel="noopener">WhatsApp</a>`:""}<button class="btn btn-ghost btn-sm" type="button" data-cas="${esc(l.uid)}">Assinatura</button></div></li>`};
+  const corpo=()=>`${head("Cancelamentos")}<div class="sh-body px">
+    <div class="kvbox"><h4>Pediram cancelamento · ainda com acesso (${pediu.length})</h4>${pediu.length?`<ul class="cls">${pediu.map(linha).join("")}</ul>`:`<p class="hint" style="margin:4px 0 0">Ninguém agora.</p>`}</div>
+    <div class="kvbox"><h4>Canceladas ou vencidas (${canc.length})</h4>${canc.length?`<ul class="cls">${canc.map(linha).join("")}</ul>`:`<p class="hint" style="margin:4px 0 0">Ninguém agora.</p>`}</div>
+    <div class="kvbox"><h4>Contas excluídas${EXCL?` (${EXCL.length})`:""}</h4>${EXCL==null?`<p class="hint" style="margin:4px 0 0">Carregando…</p>`:EXCL.length?`<ul class="cls">${EXCL.map(x=>`<li class="cl"><div><b>${esc(x.nome||"(sem nome)")}</b><small>${x.slug?`/${esc(x.slug)}`:""}${x.email?` · ${esc(x.email)}`:""}</small><div class="canc canc-cancelado">Excluída em ${esc(dataBR(x.em))}</div></div></li>`).join("")}</ul>`:`<p class="hint" style="margin:4px 0 0">Nenhuma conta excluída.</p>`}</div>
+  </div>`;
+  const ligar=()=>$("sheet").querySelectorAll("[data-cas]").forEach(b=>b.onclick=()=>{const lj=LOJAS.find(x=>x.uid===b.dataset.cas);if(lj)verAssinatura(lj)});
+  abrir(corpo());ligar();
+  if(EXCL==null){try{const c=await getDocs(query(collection(db,"exclusoes"),orderBy("em","desc"),limit(200)));
+      EXCL=c.docs.map(d=>{const x=d.data();return {nome:String(x.nome||""),slug:String(x.slug||""),email:String(x.email||""),em:tMs(x.em)}})}
+    catch(e){console.error(e);EXCL=[]}
+    if($("sheet")&&$("sheet").innerText.includes("Contas excluídas")){abrir(corpo());ligar()}}
+}
 /* ---------- excluir a conta de uma revendedora (só ADM, com senha e nome da loja) ---------- */
 const MSG_EXC={confirme_senha:"Confirme a sua senha de novo.",nome_nao_confere:"O nome digitado não é igual ao da loja.",cartao_nao_cancelou:"Não foi possível cancelar o cartão dela no Mercado Pago agora. Nada foi apagado. Tente de novo em alguns minutos.",
   conta_adm:"Esta conta é de um administrador e não pode ser excluída aqui.",propria_conta:"Você não pode excluir a sua própria conta.",nao_existe:"Esta loja já não existe.",so_adm:"Só o ADM pode excluir contas."};

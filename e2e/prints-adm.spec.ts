@@ -26,6 +26,10 @@ function seed() {
   d["planos/u2"] = { plano: "assinante", origem: "cartao", pagoAte: { __ts: ag + 26 * dia }, primeiroAcesso: { __ts: ag - 40 * dia } };
   d["assinaturas/u2"] = { cartao: { id: "pre9", status: "authorized", valor: 29.9, desde: { __ts: ag - 4 * dia }, proxima: { __ts: ag + 26 * dia } } };
   d["assinaturas/u2/pagamentos/9001"] = { tipo: "cartao", valor: 29.9, status: "approved", aplicado: true, pagoEm: { __ts: ag - 4 * dia }, aplicadoEm: { __ts: ag - 4 * dia } };
+  d["planos/u6"] = { plano: "assinante", origem: "cartao", pagoAte: { __ts: ag + 14 * dia }, primeiroAcesso: { __ts: ag - 50 * dia } };
+  d["assinaturas/u6"] = { cartao: { id: "p6", status: "cancelled", canceladoEm: { __ts: ag - 1 * dia }, canceladoPor: "revendedora", motivo: { codigo: "nao_vendo", texto: "Volto depois do Carnaval" } } };
+  d["planos/u4"] = { plano: "assinante", origem: "pix", pagoAte: { __ts: ag - 9 * dia }, primeiroAcesso: { __ts: ag - 70 * dia } };
+  d["exclusoes/e1"] = { uid: "u9", nome: "Loja Exemplo Antiga", slug: "loja-exemplo-antiga", email: "antiga@exemplo.com", por: "adm1", em: { __ts: ag - 6 * dia } };
   d["planos/u5"] = { plano: "assinante", origem: "manual", manualForma: "pix", manualValor: 29.9, manualDesde: { __ts: ag - 75 * dia }, pagoAte: { __ts: ag + 12 * dia }, primeiroAcesso: { __ts: ag - 80 * dia } };
   [[-75, "a", 29.9, "pix", ""], [-48, "b", 59.8, "pix", "pagou 2 meses"], [-18, "c", 29.9, "dinheiro", ""]].forEach(([dd, k, v, f, o]) => d[`planos/u5/manuais/m${k}0000`] = { data: { __ts: ag + (dd as number) * dia }, valor: v, forma: f, obs: o, criadoEm: { __ts: ag + (dd as number) * dia } });
   return d;
@@ -89,4 +93,20 @@ test("excluir", async ({ page }) => {
   await page.locator(".rescard").first().getByRole("button", { name: /^Excluir conta/ }).click(); await page.waitForTimeout(300);
   await page.locator("#exN").fill(String(await page.locator(".rescard b").first().textContent())); await page.locator("#exS").fill("senha123"); await page.waitForTimeout(300);
   await page.screenshot({ path: "/home/claude/prints-exc/2-confirmar.png" });
+});
+
+test("cancelamentos", async ({ page }) => {
+  await page.route(/gstatic\.com\/firebasejs\//, (r) => r.fulfill({ contentType: "text/javascript", body: FAKE }));
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await page.route(/images\.yampi\.(me|io)|wsrv\.nl/, (r) => r.fulfill({ contentType: "image/svg+xml", body: SVG }));
+  await page.addInitScript(([s]) => { (window as any).__FAKE_SEED = s; (window as any).__FAKE_USERS = { "adm@teste.com": { senha: "senha123", uid: "adm1" } }; (window as any).__FAKE_DELAY = {}; }, [seed()] as const);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/adm");
+  await page.locator("#lE, input[type=email], .kpi").first().waitFor();
+  if (await page.getByLabel("E-mail").isVisible().catch(() => false)) { await page.getByLabel("E-mail").fill("adm@teste.com"); await page.getByLabel("Senha").fill("senha123"); await page.getByRole("button", { name: "Entrar" }).click(); }
+  await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click(); await page.waitForTimeout(500);
+  await page.locator("#rst").selectOption("pediu"); await page.waitForTimeout(300);
+  await page.screenshot({ path: "/home/claude/prints-exc/c1-filtro.png" });
+  await page.locator("#ccAbre").click(); await page.waitForTimeout(800);
+  await page.screenshot({ path: "/home/claude/prints-exc/c2-lista.png" });
 });

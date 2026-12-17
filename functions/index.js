@@ -71,14 +71,14 @@ async function rotaAssinatura(req, res) {
   const b = req.body && typeof req.body === "object" ? req.body : {};
   const s = servico();
   // o ADM pode cancelar o cartão de uma revendedora; o resto é sempre da própria loja
-  if (b.acao === "cancelar" && eu.admin && typeof b.uid === "string" && /^[A-Za-z0-9]{6,64}$/.test(b.uid)) return res.json(await s.cancelarCartao(b.uid));
+  if (b.acao === "cancelar" && eu.admin && typeof b.uid === "string" && /^[A-Za-z0-9]{6,64}$/.test(b.uid)) return res.json(await s.cancelarCartao(b.uid, { por: "adm" }));
   if (!eu.loja) throw new Erro("sem_loja", 403);
   if (!eu.email) throw new Erro("sem_email", 400);
   switch (b.acao) {
     case "cartao": return res.json(await s.assinarCartao(eu.uid, eu.email, { token: b.token }));
     case "pix": return res.json(await s.gerarPix(eu.uid, eu.email));
     case "conferir": return res.json(await s.conferirPix(eu.uid, b.id));
-    case "cancelar": return res.json(await s.cancelarCartao(eu.uid));
+    case "cancelar": return res.json(await s.cancelarCartao(eu.uid, { por: "revendedora", motivo: b.motivo }));
     case "sincronizar": return res.json({ cartao: limpa(await s.sincronizarCartao(eu.uid)) });
     default: throw new Erro("acao", 400);
   }
@@ -93,7 +93,7 @@ async function rotaExcluir(req, res) {
     get: store.get,
     apagarTudo: (p) => db.recursiveDelete(db.doc(p)),
     apagarUsuario: (uid) => getAuth().deleteUser(uid),
-    cancelarCartao: (uid) => servico().cancelarCartao(uid),
+    cancelarCartao: (uid) => servico().cancelarCartao(uid, { por: "adm", motivo: { codigo: "outro", texto: "Conta excluída pelo ADM" } }),
     registrar: (d) => db.collection("exclusoes").add({ ...d, em: Timestamp.fromMillis(d.em) }),
     agora: () => Date.now(),
   }, { eu, uid: b.uid, confirma: b.confirma });

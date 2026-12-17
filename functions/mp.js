@@ -22,6 +22,13 @@ export function urlSite(env = process.env) {
   if (!proj && env.FIREBASE_CONFIG) { try { proj = JSON.parse(env.FIREBASE_CONFIG).projectId || ""; } catch {} }
   return !proj || proj === PROJETO_PRODUCAO ? "https://vitrine-de-semijoias.web.app" : `https://${proj}.web.app`;
 }
+export const MOTIVOS_CANCELAR = ["preco", "nao_vendo", "outra_plataforma", "dificil", "tempo", "outro"];
+export function motivoLimpo(m) {
+  if (!m || typeof m !== "object") return null;
+  const codigo = MOTIVOS_CANCELAR.includes(m.codigo) ? m.codigo : null;
+  const texto = String(m.texto || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+  return codigo || texto ? { codigo: codigo || "outro", ...(texto ? { texto } : {}) } : null;
+}
 export const urlPainel = (env) => urlSite(env) + "/painel";
 export const urlWebhook = (env) => urlSite(env) + "/api/mp-webhook";
 
@@ -202,11 +209,13 @@ export function criarAssinaturas(deps) {
     return true;
   }
 
-  async function cancelarCartao(uid) {
+  /* por: "revendedora" (ela mesma, no painel) ou "adm"; motivo: só quando ela cancela */
+  async function cancelarCartao(uid, { por = "revendedora", motivo = null } = {}) {
     const a = (await store.get(`assinaturas/${uid}`)) || {};
     if (!a.cartao || !a.cartao.id || a.cartao.status === "cancelled") throw new Erro("sem_cartao", 409);
     const r = await mp("PUT", `/preapproval/${a.cartao.id}`, { status: "cancelled" });
-    await store.set(`assinaturas/${uid}`, { cartao: { ...a.cartao, status: (r && r.status) || "cancelled", canceladoEm: ts(agora()) }, atualizadoEm: ts(agora()) }, { merge: true });
+    const mot = motivoLimpo(motivo);
+    await store.set(`assinaturas/${uid}`, { cartao: { ...a.cartao, status: (r && r.status) || "cancelled", canceladoEm: ts(agora()), canceladoPor: por === "adm" ? "adm" : "revendedora", ...(mot ? { motivo: mot } : {}) }, atualizadoEm: ts(agora()) }, { merge: true });
     return { status: (r && r.status) || "cancelled" };
   }
 

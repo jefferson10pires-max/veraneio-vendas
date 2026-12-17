@@ -1514,9 +1514,11 @@ test.describe("PAG1 assinatura paga (Mercado Pago)", () => {
     await page.locator("#flX").click();
     await expect(page.getByText("No cartão, renova sozinha todo mês.")).toBeVisible();
     await page.getByRole("button", { name: "Cancelar assinatura" }).click();
+    await page.getByLabel("Por que está cancelando? (opcional)").selectOption("preco");
+    await page.getByLabel("Quer contar mais? (opcional)").fill("Vou voltar em março");
     await page.locator("#ccOk").click();
     await expect(page.locator("#toast")).toContainText("Assinatura cancelada");
-    expect(ch[1]).toMatchObject({ acao: "cancelar" });
+    expect(ch[1]).toMatchObject({ acao: "cancelar", motivo: { codigo: "preco", texto: "Vou voltar em março" } });
     expect(erros).toEqual([]);
   });
 
@@ -2525,5 +2527,46 @@ test.describe("EX1 excluir conta (ADM)", () => {
     await expect(page.locator(".rescard", { hasText: String(nome) })).toHaveCount(0);
     expect(await page.evaluate(() => (window as any).__FAKE_REAUTH)).toBe(2);
     expect(erros.filter((e: string) => !/502/.test(e))).toEqual([]);
+  });
+});
+
+test.describe("CC1 cancelamentos no ADM", () => {
+  test("CC1-H1 filtros 'Pediram cancelamento' e 'Canceladas ou vencidas', linha no cartão com motivo e a lista com contas excluídas", async ({ page }) => {
+    const DIA = 864e5, ag = Date.now(), br = (ms: number) => new Date(ms).toLocaleDateString("pt-BR");
+    const loja = (u: string, nome: string, slug: string) => ({ [`lojas/${u}`]: { nome, slug, cor: "#043034", status: "ativa", whats: "22999990000" }, [`slugs/${slug}`]: { uid: u }, [`contas/${u}`]: { email: slug + "@x.com" } });
+    const erros = await preparar(page, { seed: seed(10, {
+      ...loja("u2", "Pediu Joias", "pediu-joias"), ...loja("u3", "Cancelou Joias", "cancelou-joias"), ...loja("u4", "Venceu Joias", "venceu-joias"),
+      "planos/u2": { plano: "assinante", origem: "cartao", pagoAte: { __ts: ag + 12 * DIA }, primeiroAcesso: { __ts: ag - 60 * DIA } },
+      "assinaturas/u2": { cartao: { id: "p2", status: "cancelled", canceladoEm: { __ts: ag - 2 * DIA }, canceladoPor: "revendedora", motivo: { codigo: "preco", texto: "volto em março" } } },
+      "planos/u3": { plano: "assinante", origem: "cartao", pagoAte: { __ts: ag - 20 * DIA }, primeiroAcesso: { __ts: ag - 90 * DIA } },
+      "assinaturas/u3": { cartao: { id: "p3", status: "cancelled", canceladoEm: { __ts: ag - 40 * DIA }, canceladoPor: "adm" } },
+      "planos/u4": { plano: "assinante", origem: "pix", pagoAte: { __ts: ag - 10 * DIA }, primeiroAcesso: { __ts: ag - 90 * DIA } },
+      "exclusoes/e1": { uid: "u9", nome: "Excluída Joias", slug: "excluida-joias", email: "ex@x.com", por: "adm1", em: { __ts: ag - 5 * DIA } },
+    }) });
+    await page.goto("/adm");
+    await page.getByLabel("E-mail").fill("adm@teste.com"); await page.getByLabel("Senha").fill("senha123");
+    await page.getByRole("button", { name: "Entrar" }).click();
+    await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click();
+    await expect(page.locator("#ccAbre .cbdg")).toHaveText("1");
+    await page.locator("#rst").selectOption("pediu");
+    await expect(page.locator(".rescard")).toHaveCount(1);
+    await expect(page.locator(".rescard .canc-pediu")).toContainText(`Pediu cancelamento em ${br(ag - 2 * DIA)} (por ela) · acesso até ${br(ag + 12 * DIA)}`);
+    await expect(page.locator(".rescard .canc-pediu")).toContainText("Motivo: Achou caro · “volto em março”");
+    await page.locator("#rst").selectOption("cancelado");
+    await expect(page.locator(".rescard")).toHaveCount(2);
+    await expect(page.locator(".rescard", { hasText: "Cancelou Joias" }).locator(".canc")).toContainText(`Assinatura cancelada em ${br(ag - 40 * DIA)} (pelo ADM) · acabou em ${br(ag - 20 * DIA)}`);
+    await expect(page.locator(".rescard", { hasText: "Venceu Joias" }).locator(".canc")).toContainText(`Assinatura vencida em ${br(ag - 10 * DIA)} sem renovar`);
+    await page.locator("#ccAbre").click();
+    const f = page.locator("#sheet");
+    await expect(f).toContainText("Pediram cancelamento · ainda com acesso (1)");
+    await expect(f).toContainText("Canceladas ou vencidas (2)");
+    await expect(f).toContainText("Contas excluídas (1)");
+    await expect(f).toContainText(`Excluída Joias`);
+    await expect(f).toContainText(`Excluída em ${br(ag - 5 * DIA)}`);
+    await f.locator("[data-cas='u2']").click();
+    await expect(f).toContainText("Assinatura");
+    await expect(f).toContainText("Pediu Joias");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(erros).toEqual([]);
   });
 });
