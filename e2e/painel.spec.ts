@@ -2570,3 +2570,119 @@ test.describe("CC1 cancelamentos no ADM", () => {
     expect(erros).toEqual([]);
   });
 });
+
+/* ---------- correções da revisão geral de 21/12/2026 (RG-01 a RG-13) e link da peça ---------- */
+test.describe("RG correções da revisão geral", () => {
+  const agora = Date.now(), dia = 864e5;
+  const mexer = (page: Page, chave: string, v: any) => page.evaluate(([k, x]) => { const d = JSON.parse(localStorage.getItem("fake:db") || "{}"); d[k as string] = x; localStorage.setItem("fake:db", JSON.stringify(d)); }, [chave, v] as const);
+  const comLoja = (extra: any = {}) => seed(20, { "catalogos/u1/partes/p0": { itens: [
+    { id: "y1", nome: "Anel", cat: "Anéis", preco: 50, fotos: [], ordem: 1, var: { nome: "Tamanho", ops: ["14", "16"] } },
+    { id: "y2", nome: "Colar", cat: "Colares", preco: 80, fotos: [], ordem: 2, juntos: ["y1"] }] }, ...extra });
+
+  test("RG-01 peça que sai do catálogo e volta mantém tudo o que ela personalizou", async ({ page }) => {
+    const s = seed(20);
+    s["precos/u1"] = { margem: 100, arred: "90", over: {}, fixo: { y3: 77 }, nomes: { y3: "Colar da Kai" }, descs: { y3: "minha descrição" }, promos: { y3: 20 }, fotos: { y3: { n: 1, v: 5 } }, ocultas: ["y4"], pronta: [] };
+    s["lojas/u1/fotos/y3~5"] = { fotos: ["data:image/png;base64,AAAA"], v: 5 };
+    const cheio = s["atacado/p0"]; s["atacado/p0"] = { itens: cheio.itens.filter((p: any) => !["y3", "y4"].includes(p.id)) };
+    await preparar(page, { seed: s }); await entrar(page);
+    await aba(page, "Preços").click(); await page.locator("#fM").fill("120"); await publicar(page);
+    await mexer(page, "atacado/p0", cheio); await page.reload();
+    await aba(page, "Preços").click(); await page.locator("#fM").fill("125"); await publicar(page);
+    const d = await db(page), itens = d["catalogos/u1/partes/p0"].itens, y3 = itens.find((x: any) => x.id === "y3");
+    expect(y3).toMatchObject({ nome: "Colar da Kai", descricao: "minha descrição", preco: 61.6, de: 77, fp: { n: 1, v: 5 } });
+    expect(itens.some((x: any) => x.id === "y4")).toBe(false);
+    expect(d["lojas/u1/fotos/y3~5"]).toBeTruthy();
+  });
+
+  test("RG-03 ranking do ADM não soma pedido cancelado (igual ao painel dela)", async ({ page }) => {
+    const itens = [{ id: "y1", nome: "P", q: 1, preco: 100 }], v = { data: { __ts: agora - dia }, itens, subtotal: 100, desconto: 0, pagamento: "pix", origem: "whatsapp" }, l = { nome: "Bia", tel: "1", uid: "u1", itens, ts: { __ts: agora - dia } };
+    await preparar(page, { seed: seed(20, {
+      "lojas/u1/vendas/V1": { ...v, total: 100, etapa: "pago" }, "lojas/u1/vendas/V2": { ...v, total: 500, etapa: "cancelado" }, "lojas/u1/vendas/V3": { ...v, total: 30 },
+      "lojas/u1/leads/L1": { ...l, total: 700, status: "recuperado", etapa: "cancelado" }, "lojas/u1/leads/L2": { ...l, total: 20, status: "recuperado" }, "lojas/u1/leads/L3": { ...l, total: 7, status: "enviado", etapa: "entregue" }, "lojas/u1/leads/L4": { ...l, total: 900, status: "enviado" } }) });
+    await entrar(page, "adm@teste.com", "/adm"); await page.locator("#nav").getByRole("button", { name: "Vendas" }).click();
+    await expect(page.locator("#rFat")).toHaveText(/157,00/); await expect(page.locator("#rN")).toHaveText("4");
+    await entrar(page); await aba(page, "Análises").click(); await expect(page.locator("#kFat")).toHaveText(/157,00/);
+  });
+
+  test("RG-06 o que ela muda enquanto a loja publica continua guardado para a próxima publicação", async ({ page }) => {
+    await preparar(page, { seed: seed(20), delay: { "catalogos/u1": 1500 } }); await entrar(page);
+    await aba(page, "Dados da loja").click(); await page.locator("#fAv").fill("primeiro aviso"); await page.waitForTimeout(900);
+    await page.locator("#pubBtn").click(); await page.waitForTimeout(400); await page.locator("#fAv").fill("segundo aviso");
+    await aba(page, "Preços").click(); await page.locator("#fM").fill("200");
+    await expect(page.locator("#toast")).toContainText("Loja atualizada", { timeout: 15000 });
+    await expect(page.locator("#pubBtn")).toBeVisible(); await page.waitForTimeout(1200);
+    let d = await db(page);
+    expect(d["lojas/u1"].aviso).toBe("primeiro aviso"); expect(d["precos/u1"].margem).toBe(100);
+    await page.reload(); await publicar(page); d = await db(page);
+    expect(d["lojas/u1"].aviso).toBe("segundo aviso"); expect(d["precos/u1"].margem).toBe(200);
+    expect(d["rascunhos/u1/docs/loja"]).toBeUndefined(); expect(d["rascunhos/u1/docs/precos"]).toBeUndefined();
+  });
+
+  test("RG-07 ADM atualizando todas as lojas usa o preço que ela acabou de publicar", async ({ page }) => {
+    await preparar(page, { seed: seed(20), delay: { "catalogos/u1": 1500 } }); await entrar(page, "adm@teste.com", "/adm");
+    await page.locator("#nav").getByRole("button", { name: "Produtos" }).click(); await page.locator("#repub").click(); await page.waitForTimeout(700);
+    await mexer(page, "precos/u1", { margem: 300, arred: "90", over: {} }); // publicou no meio da atualização
+    await expect(page.locator("#toast")).toContainText("Catálogo atualizado", { timeout: 25000 });
+    expect((await db(page))["catalogos/u1/partes/p0"].itens.find((x: any) => x.id === "y1").preco).toBe(84.9);
+  });
+
+  test("RG-08 se as fotos dela não carregam, a edição não abre e nada é apagado", async ({ page }) => {
+    const s = seed(20); s["precos/u1"] = { margem: 100, arred: "90", over: {}, fotos: { y1: { n: 2, v: 5 } } }; s["lojas/u1/fotos/y1~5"] = { fotos: ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"], v: 5 };
+    const erros = await preparar(page, { seed: s, falha: "/fotos/" }); await entrar(page); await aba(page, "Peças").click();
+    const ed = page.getByRole("button", { name: "Editar peça: Peça 1", exact: true });
+    await ed.click(); await expect(page.locator("#toast")).toContainText("Não deu para carregar as suas fotos"); await expect(page.locator("#folha")).toHaveCount(0);
+    await page.evaluate(() => { (window as any).__FAKE_FALHA = null; }); await ed.click(); await expect(page.locator("#ffG img")).toHaveCount(2);
+    await page.locator("#ffD").fill("nova descrição"); await page.locator("#ffOk").click(); await publicar(page);
+    expect((await db(page))["precos/u1"].fotos.y1.n).toBe(2); expect(erros).toEqual([]);
+  });
+
+  test("RG-10 internet lenta: a cliente vira um pedido só", async ({ page }) => {
+    await preparar(page, { seed: comLoja(), delay: { "lojas/u1/leads": 2000 } }); await page.goto("/kailane-joias");
+    await page.locator('[data-add="y2"]').first().click(); await page.locator("#bagBtn").click();
+    await page.locator("#bNome").fill("Ana"); await page.locator("#bTel").fill("22999998888"); await page.waitForTimeout(1400);
+    await page.evaluate(() => { const a = document.getElementById("finish") as HTMLAnchorElement; a.removeAttribute("target"); a.addEventListener("click", (e) => e.preventDefault()); });
+    await page.locator("#finish").click();
+    const leads = async () => { const d = await db(page); return Object.keys(d).filter((k) => k.startsWith("lojas/u1/leads/")).map((k) => [d[k].nome, d[k].status, d[k].total]); };
+    await expect.poll(leads, { timeout: 12000 }).toEqual([["Ana", "enviado", 80]]); await page.waitForTimeout(2500);
+    expect(await leads()).toEqual([["Ana", "enviado", 80]]);
+  });
+
+  test("RG-11 tamanho que esgotou sai do carrinho e a cliente é avisada", async ({ page }) => {
+    await preparar(page, { seed: comLoja() }); await page.goto("/kailane-joias");
+    await page.evaluate(() => localStorage.setItem("vrn-kailane-joias-sacola", JSON.stringify({ "y1|18": 1, "y1|16": 2 }))); await page.reload();
+    await expect(page.locator("#toast")).toContainText("Anel (18)"); await expect(page.locator("#badge")).toHaveText("2");
+  });
+
+  test("RG-13 aba Preços explica que precisa publicar", async ({ page }) => {
+    await preparar(page); await entrar(page); await aba(page, "Preços").click();
+    await expect(page.locator("#main .lead").first()).toContainText("Publicar atualização");
+  });
+
+  test("LP-1 link da peça no painel: endereço certo, WhatsApp e copiar", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await preparar(page, { seed: seed(20, { "precos/u1": { margem: 100, arred: "90", over: {}, ocultas: ["y4"] } }) }); await entrar(page); await aba(page, "Peças").click();
+    await page.getByRole("button", { name: "Link da peça: Peça 1", exact: true }).click();
+    await expect(page.locator("#lpU")).toHaveText("localhost:5055/kailane-joias/p/y1"); await expect(page.locator("#lpA")).toHaveCount(0);
+    expect(decodeURIComponent((await page.locator("#lpW").getAttribute("href"))!)).toContain("Peça 1\nR$ 42,90\nhttp://localhost:5055/kailane-joias/p/y1".replace(" 42", "\u00a042"));
+    await page.locator("#lpC").click(); expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("http://localhost:5055/kailane-joias/p/y1");
+    await page.locator("#flX").click(); await page.getByRole("button", { name: "Link da peça: Peça 4", exact: true }).click();
+    await expect(page.locator("#lpA")).toContainText("não aparece na sua loja");
+  });
+
+  test("LP-2 cliente abre o link: cai na peça; 'voltar' leva para a loja", async ({ page }) => {
+    const erros = await preparar(page, { seed: comLoja() }); await page.goto("/kailane-joias/p/y2");
+    await expect(page.locator("#pTitle")).toHaveText("Colar"); expect(new URL(page.url()).pathname).toBe("/kailane-joias/p/y2");
+    await page.locator('#pBody .leve [data-open="y1"]').first().click(); await expect(page.locator("#pTitle")).toHaveText("Anel"); expect(page.url()).toContain("/p/y1");
+    await page.goBack(); await expect(page.locator("#pSheet")).toBeHidden(); expect(new URL(page.url()).pathname).toBe("/kailane-joias"); await expect(page.locator("#grid")).toBeVisible();
+    await page.goForward(); await expect(page.locator("#pTitle")).toHaveText("Anel");
+    await page.locator("#pSheet [data-close]").first().click(); await expect(page.locator("#pSheet")).toBeHidden(); await expect.poll(() => new URL(page.url()).pathname).toBe("/kailane-joias");
+    expect(erros).toEqual([]);
+  });
+
+  test("LP-3 link de peça que saiu da loja abre a loja com aviso; endereço estranho não quebra", async ({ page }) => {
+    const erros = await preparar(page, { seed: comLoja() }); await page.goto("/kailane-joias/p/y99");
+    await expect(page.locator("#toast")).toContainText("não está mais disponível"); await expect(page.locator("#grid")).toBeVisible();
+    await page.goto("/nao-existe/p/y1"); await expect(page.getByText("Loja não encontrada")).toBeVisible();
+    expect(erros).toEqual([]);
+  });
+});

@@ -216,7 +216,8 @@ service cloud.firestore {
     }
 
     match /banners/{uid} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isAdmin();
       allow create, update: if edita(uid) && request.resource.data.keys().hasOnly(['itens', 'em'])
         && request.resource.data.itens is list && request.resource.data.itens.size() <= 4;
       allow delete: if edita(uid);
@@ -232,8 +233,10 @@ service cloud.firestore {
         || (isLoja(uid) && request.resource.data.keys().hasOnly(['em']) && request.resource.data.em == request.time);
     }
 
+    // abrir um endereço conhecido: qualquer pessoa. Listar todos: só o ADM (a lista de revendedoras não é pública)
     match /slugs/{slug} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isAdmin();
       allow create, delete: if isAdmin();
     }
 
@@ -247,7 +250,8 @@ service cloud.firestore {
         && (!k.hasAny(['modo']) || d.modo in ['catalogo', 'todo', 'pronta', 'encomenda', 'escolhidas']);
     }
     match /lojas/{uid} {
-      allow read: if true;
+      allow get: if true;
+      allow list: if isAdmin(); // nome e WhatsApp de todas as revendedoras: só o ADM
       allow create, delete: if isAdmin();
       // a revendedora não muda endereço, situação (ativa/pausada) nem data de criação,
       // e não grava dados pessoais aqui (o documento é público)
@@ -301,7 +305,8 @@ service cloud.firestore {
 
       // Fotos próprias (trocadas ou de peças próprias): a loja pública lê; só a dona e o ADM gravam
       match /fotos/{id} {
-        allow read: if true;
+        allow get: if true;
+        allow list: if dono(uid);
         allow create, update: if edita(uid)
           && request.resource.data.keys().hasOnly(['fotos', 'v'])
           && request.resource.data.fotos is list

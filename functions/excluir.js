@@ -8,9 +8,9 @@ const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").tri
 
 /** Tudo o que pertence à revendedora (cada caminho é apagado com as subcoleções). */
 export const caminhosDaLoja = (uid) => [
-  `lojas/${uid}`, // pedidos, vendas, avaliações, peças próprias, fotos, acessos por dia…
-  `catalogos/${uid}`, `precos/${uid}`, `banners/${uid}`, `contas/${uid}`, `acessos/${uid}`,
-  `rascunhos/${uid}`, `planos/${uid}`, `assinaturas/${uid}`,
+  `catalogos/${uid}`, `precos/${uid}`, `banners/${uid}`, `acessos/${uid}`,
+  `rascunhos/${uid}`, `planos/${uid}`, `assinaturas/${uid}`, `contas/${uid}`,
+  `lojas/${uid}`, // por último: pedidos, vendas, avaliações, peças próprias, fotos… Enquanto ela existir, dá para tentar de novo
 ];
 
 /**
@@ -37,8 +37,9 @@ export async function excluirLoja(op, { eu, uid, confirma }) {
   const conta = (await op.get(`contas/${uid}`)) || {};
   const slug = typeof loja.slug === "string" ? loja.slug : "";
   if (slug) { const s = await op.get(`slugs/${slug}`); if (s && s.uid === uid) await op.apagarTudo(`slugs/${slug}`); }
-  for (const p of caminhosDaLoja(uid)) await op.apagarTudo(p);
+  // o login sai primeiro e a loja por último: se cair no meio, é só excluir de novo que continua de onde parou
   try { await op.apagarUsuario(uid); } catch (e) { if (e && e.code !== "auth/user-not-found") throw e; }
+  for (const p of caminhosDaLoja(uid)) await op.apagarTudo(p);
   // registro mínimo para o ADM saber quem excluiu o quê e quando (sem pedidos nem dados de clientes)
   await op.registrar({ uid, nome: String(loja.nome || "").slice(0, 80), slug, email: String(conta.email || "").slice(0, 120), por: eu.uid, em: op.agora() });
   return { ok: true, uid, slug };

@@ -109,6 +109,7 @@ const aplicar = (atual, data) => { const o = { ...(atual || {}) }; for (const k 
 export async function setDoc(ref, data, opt) { await atraso(ref.path); registrar("set", ref.path, data, opt && opt.merge); const d = lerDB(); d[ref.path] = opt && opt.merge ? aplicar(d[ref.path], data) : aplicar({}, data); gravarDB(d); conta(ref.path); }
 export async function updateDoc(ref, data) { await atraso(ref.path); const d = lerDB(); if (!d[ref.path]) { const e = new Error("not-found"); e.code = "not-found"; throw e; } registrar("update", ref.path, data); d[ref.path] = aplicar(d[ref.path], data); gravarDB(d); conta(ref.path); }
 export async function deleteDoc(ref) { registrar("delete", ref.path); const d = lerDB(); delete d[ref.path]; gravarDB(d); conta(ref.path); }
+export async function addDoc(c, data) { const A = "abcdefghijklmnopqrstuvwxyz0123456789", id = Array.from({ length: 20 }, () => A[Math.floor(Math.random() * 36)]).join(""); const r = doc(c, id); await setDoc(r, data); return r; }
 export function writeBatch() {
   const ops = [];
   return {

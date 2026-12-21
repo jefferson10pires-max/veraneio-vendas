@@ -49,7 +49,7 @@ function cliente() {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
       logger.warn("mercado pago recusou", { path: path.replace(/\d{6,}/g, "#"), status: r.status, msg: j.message, causa: j.cause });
-      throw new Erro(r.status === 400 ? "mp_recusou" : "mp_falhou", r.status === 400 ? 400 : 502, j.message);
+      throw Object.assign(new Erro(r.status === 400 ? "mp_recusou" : "mp_falhou", r.status === 400 ? 400 : 502, j.message), { mpStatus: r.status });
     }
     return j;
   };
@@ -124,7 +124,7 @@ async function rotaWebhook(req, res) {
 }
 
 export const api = onRequest(
-  { region: "southamerica-east1", secrets: [MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET], maxInstances: 5, memory: "256MiB", timeoutSeconds: 30, invoker: "public" },
+  { region: "southamerica-east1", secrets: [MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET], maxInstances: 5, memory: "256MiB", timeoutSeconds: 60, invoker: "public" },
   async (req, res) => {
     res.set("Cache-Control", "no-store");
     try {

@@ -63,3 +63,15 @@ test("sem cartão ativo não chama o Mercado Pago; endereço de outra loja não 
   assert.deepEqual(log.cancelou, []);
   assert.ok(!log.apagados.includes("slugs/bella-joias"));
 });
+
+test("se cair no meio, excluir de novo termina o serviço (a loja é a última a sair)", async () => {
+  const { banco, op, eu, log } = cenario({ "precos/u1aaaa": { margem: 1 } });
+  const apagar = op.apagarTudo; let falhas = 1;
+  op.apagarTudo = async (p) => { if (p.startsWith("precos/") && falhas-- > 0) throw new Error("timeout"); return apagar(p); };
+  const pedido = { eu, uid: "u1aaaa", confirma: "Bella Joias" };
+  await assert.rejects(excluirLoja(op, pedido));
+  assert.ok(banco["lojas/u1aaaa"]);
+  await excluirLoja(op, pedido);
+  assert.deepEqual(Object.keys(banco), ["admins/adm1aa"]);
+  assert.equal(log.registro.email, "bella@x.com");
+});

@@ -11,6 +11,8 @@
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 
 export const DIA = 864e5;
+export const TRAVA_CARTAO = 90e3; // maior que o tempo máximo da função
+export const ESPERA_INCERTA = 10 * 60e3;
 const MP = "https://api.mercadopago.com";
 /* Endereço do site vem do ambiente (functions/.env.producao ou .env.homologacao, carregados pelo firebase deploy).
  * Sem URL_SITE: produção usa o domínio de sempre; qualquer outro projeto usa https://<projeto>.web.app. */
@@ -128,13 +130,55 @@ export function criarAssinaturas(deps) {
 
   /* ---------- ações pedidas pelo painel (revendedora logada) ---------- */
 
+  const cartaoAtivo = (a) => !!(a && a.cartao && ["authorized", "pending"].includes(a.cartao.status));
+  /** criação anterior sem resposta certa do Mercado Pago (demorou, caiu ou ainda está em andamento) */
+  const criacaoIncerta = (a) => emMs(a && a.cartaoIncerto) || emMs(a && a.criandoCartao) || 0;
+
+  /** guarda a assinatura criada no Mercado Pago (sem restos de um cancelamento antigo) e libera 2 dias até a 1ª cobrança cair */
+  async function guardarCartao(uid, r, valor) {
+    await store.set(`assinaturas/${uid}`, { cartao: { id: String(r.id), status: r.status || "pending", valor, desde: ts(agora()), proxima: null, canceladoEm: null, canceladoPor: null, motivo: null },
+      criandoCartao: null, cartaoIncerto: null, atualizadoEm: ts(agora()) }, { merge: true });
+    if (r.status !== "authorized") return;
+    await store.tx(async (t) => {
+      const pl = (await t.get(`planos/${uid}`)) || {};
+      const atual = emMs(pl.pagoAte);
+      const semVenc = pl.plano === "assinante" && pl.pagoAte == null && (pl.origem || "manual") === "manual";
+      if (semVenc) return;
+      t.set(`planos/${uid}`, { plano: "assinante", origem: "cartao", pagoAte: ts(Math.max(atual || 0, agora() + 2 * DIA)), mudadoEm: ts(agora()) }, { merge: true });
+    });
+  }
+  const valorDe = (r) => Number(r && r.auto_recurring && r.auto_recurring.transaction_amount) || null;
+
+  /** assinatura ativa desta revendedora que já existe no Mercado Pago (ou null) */
+  async function procurarCartao(uid, email) {
+    const r = await mp("GET", `/preapproval/search?payer_email=${encodeURIComponent(email)}&status=authorized&limit=50`);
+    return ((r && r.results) || []).find((x) => x && x.id && String(x.external_reference) === uid && x.status === "authorized") || null;
+  }
+
   async function assinarCartao(uid, email, { token }) {
     if (typeof token !== "string" || !/^[A-Za-z0-9]{16,64}$/.test(token)) throw new Erro("cartao_invalido");
     const { valor } = await config();
     if (!valor) throw new Erro("sem_valor", 409);
-    const a = (await store.get(`assinaturas/${uid}`)) || {};
-    if (a.cartao && ["authorized", "pending"].includes(a.cartao.status)) throw new Erro("ja_tem_cartao", 409);
-    const r = await mp("POST", "/preapproval", {
+    // uma criação por vez: dois toques (ou dois aparelhos) nunca viram duas cobranças
+    const a = await store.tx(async (t) => {
+      const x = (await t.get(`assinaturas/${uid}`)) || {};
+      if (cartaoAtivo(x)) throw new Erro("ja_tem_cartao", 409);
+      if (agora() - (emMs(x.criandoCartao) || 0) < TRAVA_CARTAO) throw new Erro("em_andamento", 409);
+      t.set(`assinaturas/${uid}`, { criandoCartao: ts(agora()) }, { merge: true });
+      return x;
+    });
+    const incerta = criacaoIncerta(a);
+    const soltar = (extra = {}) => store.set(`assinaturas/${uid}`, { criandoCartao: null, ...extra }, { merge: true });
+    // antes de criar, vê se já existe uma no Mercado Pago (tentativa anterior que ficou sem resposta)
+    let achada = null, buscou = true;
+    try { achada = await procurarCartao(uid, email); } catch (e) { buscou = false; }
+    if (achada) { await guardarCartao(uid, achada, valorDe(achada) || valor); return { status: achada.status }; }
+    if (incerta && agora() - incerta < ESPERA_INCERTA * (buscou ? 1 : 6)) {
+      await soltar({ cartaoIncerto: ts(incerta) });
+      throw new Erro("em_analise", 409);
+    }
+    let r;
+    try { r = await mp("POST", "/preapproval", {
       reason: "Assinatura do painel da loja",
       external_reference: uid,
       payer_email: email,
@@ -143,18 +187,14 @@ export function criarAssinaturas(deps) {
       back_url: urlPainel(),
       status: "authorized",
     }, { "X-Idempotency-Key": randomUUID() });
-    if (!r || !r.id) throw new Erro("mp_falhou", 502);
-    await store.set(`assinaturas/${uid}`, { cartao: { id: String(r.id), status: r.status || "pending", valor, desde: ts(agora()) }, atualizadoEm: ts(agora()) }, { merge: true });
-    if (r.status === "authorized") {
-      // a 1ª cobrança cai em até ~1 hora: libera já, por 2 dias; quando a cobrança aprovar, vira 1 mês
-      await store.tx(async (t) => {
-        const pl = (await t.get(`planos/${uid}`)) || {};
-        const atual = emMs(pl.pagoAte);
-        const semVenc = pl.plano === "assinante" && pl.pagoAte == null && (pl.origem || "manual") === "manual";
-        if (semVenc) return;
-        t.set(`planos/${uid}`, { plano: "assinante", origem: "cartao", pagoAte: ts(Math.max(atual || 0, agora() + 2 * DIA)), mudadoEm: ts(agora()) }, { merge: true });
-      });
+      if (!r || !r.id) throw new Erro("mp_falhou", 502);
+    } catch (e) {
+      // recusa clara (4xx): pode tentar de novo já. Sem resposta certa: pode ter criado, então não cria outra em seguida
+      if (e && (e.codigo === "mp_recusou" || (e.mpStatus >= 400 && e.mpStatus < 500))) { await soltar(); throw e; }
+      await soltar({ cartaoIncerto: ts(agora()) });
+      throw new Erro("em_analise", 502);
     }
+    await guardarCartao(uid, r, valor);
     return { status: r.status };
   }
 
@@ -230,6 +270,13 @@ export function criarAssinaturas(deps) {
     return cartao;
   }
 
+  /** a criação ficou sem resposta, mas o Mercado Pago avisa que a assinatura existe: passa a ser a dela */
+  async function adotar(uid, a, r, id) {
+    if (!a || !criacaoIncerta(a) || cartaoAtivo(a) || !r || r.status !== "authorized" || String(r.id || id) !== id) return false;
+    await guardarCartao(uid, { id, status: r.status }, valorDe(r));
+    return true;
+  }
+
   /* ---------- aviso do Mercado Pago (webhook) — já autenticado pela assinatura HMAC ---------- */
   async function aviso(tipo, dataId) {
     const id = String(dataId || "");
@@ -248,6 +295,7 @@ export function criarAssinaturas(deps) {
       const r = await mp("GET", `/preapproval/${id}`);
       const uid = String((r && r.external_reference) || "");
       const a = uid && (await store.get(`assinaturas/${uid}`));
+      if (await adotar(uid, a, r, id)) return "cartao_adotado";
       if (!a || !a.cartao || a.cartao.id !== id) return "desconhecido";
       await store.set(`assinaturas/${uid}`, { cartao: { ...a.cartao, status: r.status, proxima: r.next_payment_date ? ts(Date.parse(r.next_payment_date)) : null }, atualizadoEm: ts(agora()) }, { merge: true });
       return "cartao_" + r.status;
@@ -259,7 +307,7 @@ export function criarAssinaturas(deps) {
       const r = await mp("GET", `/preapproval/${preId}`);
       const uid = String((r && r.external_reference) || "");
       const a = uid && (await store.get(`assinaturas/${uid}`));
-      if (!a || !a.cartao || a.cartao.id !== preId) return "desconhecido";
+      if (!(await adotar(uid, a, r, preId)) && (!a || !a.cartao || a.cartao.id !== preId)) return "desconhecido";
       const pay = f.payment || {};
       if (pay.status !== "approved" || !pay.id) return "cobranca_" + (pay.status || f.status || "?");
       if (!(Number(f.transaction_amount) >= 1) || (f.currency_id && f.currency_id !== "BRL")) return "valor_invalido";

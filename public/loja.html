@@ -388,7 +388,11 @@ const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
 const CFG=window.VERANEIO_CONFIG;
 const params=new URLSearchParams(location.search);
 const DEMO=!CFG||!CFG.apiKey||params.has("demo");
-const slug=(decodeURIComponent(location.pathname.split("/").filter(Boolean)[0]||"")||params.get("loja")||"").toLowerCase();
+const dec=s=>{try{return decodeURIComponent(s)}catch(e){return ""}};
+/* /loja → vitrine; /loja/p/peça → vitrine já aberta na peça */
+const CAM=location.pathname.split("/").filter(Boolean),slug=(dec(CAM[0]||"")||params.get("loja")||"").toLowerCase();
+const PECA_LINK=CAM[1]==="p"&&CAM[2]?dec(CAM[2]):"",URL_LOJA=(CAM[0]?"/"+CAM[0]:"/")+location.search;
+const urlPeca=id=>CAM[0]?`/${CAM[0]}/p/${encodeURIComponent(id)}${location.search}`:URL_LOJA;
 
 const $=id=>document.getElementById(id);
 const brl=v=>Number(v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -440,10 +444,12 @@ async function carregar(){
   if(DEMO){({loja:L,itens:ITENS}=demoData());UID="demo";RESUMO=limparResumo(demoData().resumo);tokensFotos();return "ok"}
   if(!slug)return "semloja";
   await initFb();
-  const {db,collection,query,where,limit,getDocs,getDoc,doc}=fb;
-  const s=await getDocs(query(collection(db,"lojas"),where("slug","==",slug),limit(1)));
-  if(s.empty)return "semloja";
-  UID=s.docs[0].id;L=s.docs[0].data();
+  const {db,collection,getDocs,getDoc,doc}=fb;
+  if(slug.includes("/"))return "semloja";
+  /* o endereço diz qual é a loja; a lista de lojas não é pública */
+  const e=await getDoc(doc(db,"slugs",slug)),dono=e.exists()?e.data().uid:null;if(!dono)return "semloja";
+  const s=await getDoc(doc(db,"lojas",dono));if(!s.exists())return "semloja";
+  UID=dono;L=s.data();
   if(L.status!=="ativa")return "pausada";
   // vitrine fora do ar (plano vencido há mais de alguns dias): o banco recusa o catálogo e a loja aparece em pausa
   const [c,b,ra]=await Promise.all([getDocs(collection(db,"catalogos",UID,"partes")).catch(e=>{if(e&&e.code==="permission-denied")return null;throw e}),getDoc(doc(db,"banners",UID)).catch(()=>null),getDoc(doc(db,"lojas",UID,"pub","resumoAvaliacoes")).catch(()=>null)]);
@@ -623,19 +629,20 @@ function scrollToEl(id){const el=$(id);if(!el)return;const y=el.getBoundingClien
 /* ---------- folhas ---------- */
 const byId=id=>ITENS.find(p=>String(p.id)===String(id));
 let openStack=[];
-function openSheet(id){
-  closeSheets(true);
+function openSheet(id,peca,semHist){
+  const troca=openStack.length>0;closeSheets(true);
   $(id).hidden=false;$("scrim").hidden=false;document.body.classList.add("lock");openStack.push(id);
-  history.pushState({sheet:id},"");
+  /* de uma folha para outra (ex.: "Compre junto") troca o passo do histórico: "voltar" sempre cai na loja */
+  if(!semHist)history[troca?"replaceState":"pushState"]({sheet:id,peca:peca||null},"",peca?urlPeca(peca):URL_LOJA);
 }
 function closeSheets(silent){
   if(!openStack.length)return;
   openStack.forEach(id=>$(id).hidden=true);openStack=[];$("scrim").hidden=true;document.body.classList.remove("lock");
   if(!silent&&history.state&&history.state.sheet)history.back();
 }
-addEventListener("popstate",()=>{if(openStack.length){openStack.forEach(id=>$(id).hidden=true);openStack=[];$("scrim").hidden=true;document.body.classList.remove("lock")}});
+addEventListener("popstate",e=>{if(e.state&&e.state.peca&&byId(e.state.peca))return abrirProduto(e.state.peca,true);if(openStack.length){openStack.forEach(id=>$(id).hidden=true);openStack=[];$("scrim").hidden=true;document.body.classList.remove("lock")}});
 
-function abrirProduto(id){
+function abrirProduto(id,semHist){
   const p=byId(id);if(!p)return;registrarView(p.id);
   let q=1,op=null;const fotos=(p.fotos&&p.fotos.length)?p.fotos:[null];
   $("pBody").innerHTML=`<div class="galwrap"><div class="gal noscroll" id="gal" tabindex="0" aria-label="Fotos da peça">${fotos.map((f,i)=>`<div>${f?`<img src="${esc(foto(f,800))}" alt="${esc(p.nome)}" data-pid="${esc(p.id)}" data-g="1" onerror="vrnFoto(this)" ${i?'loading="lazy"':""}>`:`<div class="ph">${art(p.cat)}</div>`}</div>`).join("")}</div>
@@ -674,7 +681,7 @@ function abrirProduto(id){
   const g=$("gal");if(g&&$("gcount"))g.addEventListener("scroll",()=>{$("gcount").textContent=`${Math.round(g.scrollLeft/Math.max(1,g.clientWidth))+1}/${fotos.length}`},{passive:true});
   const dl=$("dlFoto");if(dl)dl.onclick=()=>{const g=$("gal"),i=g?Math.round(g.scrollLeft/Math.max(1,g.clientWidth)):0;baixarFoto(fotos[i]||fotos[0],p.nome+(fotos.length>1?`-${i+1}`:""),dl)};
   ligarAvs(p);const vv=$("avVer");if(vv)vv.onclick=()=>$("avs").scrollIntoView({behavior:"smooth",block:"start"});
-  body.scrollTop=0;openSheet("pSheet");
+  body.scrollTop=0;openSheet("pSheet",p.id,semHist);
 }
 
 /* ---------- baixar foto ----------
@@ -780,9 +787,11 @@ const leveHTML=(l,titulo)=>l.length?`<div class="leve">${leveIn(l,titulo)}</div>
 /* chave do carrinho: "id" ou "id|tamanho" */
 const chave=(id,op)=>op?`${id}|${op}`:String(id);
 const abreChave=k=>{const i=k.indexOf("|");return i<0?{id:k,op:null}:{id:k.slice(0,i),op:k.slice(i+1)}};
-const cartItems=()=>Object.entries(cart).map(([k,q])=>{const {id,op}=abreChave(k);return {k,p:byId(id),op,q}}).filter(x=>x.p&&x.q>0);
+/* a peça ainda está na loja e a opção escolhida (tamanho…) ainda está à venda */
+const naVenda=k=>{const {id,op}=abreChave(k),p=byId(id);return !!p&&(!p.var||p.var.ops.includes(op))};
+const cartItems=()=>Object.entries(cart).map(([k,q])=>{const {id,op}=abreChave(k);return {k,p:byId(id),op,q}}).filter(x=>x.q>0&&naVenda(x.k));
 const cartTotal=()=>cartItems().reduce((s,x)=>s+x.p.preco*x.q,0);
-function saveCart(){Object.keys(cart).forEach(k=>{if(!cart[k]||!byId(abreChave(k).id))delete cart[k]});store.set(K("sacola"),cart)}
+function saveCart(){Object.keys(cart).forEach(k=>{if(!cart[k]||!naVenda(k))delete cart[k]});store.set(K("sacola"),cart)}
 function addCart(id,n=1){cart[id]=(cart[id]||0)+n;saveCart();renderCart();syncLead()}
 const buyerOk=()=>buyer.nome.trim().length>=2&&digits(buyer.tel).length>=10;
 function renderCart(){
@@ -809,13 +818,15 @@ function msgPedido(){
   return `Olá, ${L.nome}! Quero fazer este pedido:\n\n${l.join("\n")}\n\nTotal: ${brl(cartTotal())}\nNome: ${buyer.nome.trim()}\nWhatsApp: ${buyer.tel.trim()}`;
 }
 /* o carrinho vira "abandonado" no painel assim que a cliente informa nome + WhatsApp */
-let syncT=null;
+/* uma gravação por vez: com internet lenta, o pedido não vira pedido + carrinho abandonado */
+let syncT=null,filaLead=Promise.resolve();
 function syncLead(final){
   clearTimeout(syncT);
-  const run=async()=>{
-    if(DEMO||!fb)return;
-    const it=cartItems();if(!it.length||!buyerOk())return;
+  const run=()=>{
+    if(DEMO||!fb)return Promise.resolve();
+    const it=cartItems();if(!it.length||!buyerOk())return Promise.resolve();
     const {db,doc,collection,addDoc,updateDoc,serverTimestamp}=fb;
+    /* o conteúdo é o deste momento; só a gravação espera a vez */
     const data={nome:buyer.nome.trim().slice(0,100),tel:buyer.tel.trim().slice(0,30),
       itens:it.slice(0,80).map(({p,op,q})=>({id:String(p.id),nome:op?`${p.nome} (${op})`:p.nome,q,preco:p.preco})),total:Math.round(cartTotal()*100)/100,
       status:final?"enviado":"abandonado",ts:serverTimestamp()};
@@ -824,8 +835,9 @@ function syncLead(final){
       leadId=r.id;store.set(K("lead"),leadId);
       if(final)await updateDoc(doc(db,"lojas",UID,"leads",leadId),{status:"enviado",ts:serverTimestamp()});
     };
-    try{if(leadId)await updateDoc(doc(db,"lojas",UID,"leads",leadId),data);else await criar()}
+    return filaLead=filaLead.then(async()=>{try{if(leadId)await updateDoc(doc(db,"lojas",UID,"leads",leadId),data);else await criar()}
     catch(e){leadId=null;store.set(K("lead"),null);try{await criar()}catch(e2){console.warn(e2)}}
+      if(final){leadId=null;store.set(K("lead"),null)}});
   };
   if(final)return run();syncT=setTimeout(run,900);
 }
@@ -861,7 +873,7 @@ $("finish").addEventListener("click",e=>{
   if(!cartItems().length){e.preventDefault();return}
   if(!nOk||!tOk){e.preventDefault();$("coErr").textContent=!nOk?"Digite o seu nome para finalizar.":"Digite o seu WhatsApp com DDD para finalizar.";{const c=!nOk?$("bNome"):$("bTel");c.focus();c.scrollIntoView({behavior:"smooth",block:"center"})}return}
   if(!L.whats){e.preventDefault();$("coErr").textContent="Esta loja ainda não cadastrou o WhatsApp.";return}
-  syncLead(true).finally(()=>{leadId=null;store.set(K("lead"),null)});
+  syncLead(true);
   setTimeout(()=>{cart={};saveCart();renderCart();closeSheets();toast("Pedido enviado! A loja vai responder você no WhatsApp.")},400);
 });
 function toast(m,withBtn){$("toastTxt").textContent=m;$("toastBtn").hidden=!withBtn;const t=$("toast");t.hidden=false;clearTimeout(t._t);t._t=setTimeout(()=>t.hidden=true,3200)}
@@ -878,7 +890,10 @@ function estado(titulo,texto){$("loading").hidden=true;$("stateMsg").hidden=fals
   if(r==="semloja")return estado("Loja não encontrada","Confira o link que você recebeu da sua revendedora.");
   if(r==="pausada"){aplicarMarca();return estado(L.nome||"Loja em pausa","Estamos organizando novidades. Volte em breve ou fale com a gente pelo WhatsApp.")}
   if(r==="erro")return estado("Não foi possível abrir a loja","Verifique sua internet e tente de novo.");
-  aplicarMarca();render();$("loading").hidden=true;$("shop").hidden=false;autoHl();registrarVisita();
+  const saiu=Object.keys(cart).filter(k=>cart[k]&&byId(abreChave(k).id)&&!naVenda(k)).map(k=>{const {id,op}=abreChave(k);return byId(id).nome+(op?` (${op})`:"")});
+  aplicarMarca();if(PECA_LINK)history.replaceState(null,"",URL_LOJA);render();$("loading").hidden=true;$("shop").hidden=false;autoHl();registrarVisita();
+  if(PECA_LINK){if(byId(PECA_LINK))abrirProduto(PECA_LINK);else toast("Essa peça não está mais disponível. Veja as outras da loja.")}
+  else if(saiu.length)toast(`Saiu do carrinho (não está mais à venda): ${saiu.join(", ")}`);
 })();
 
 /* ---------- modo demonstração ---------- */

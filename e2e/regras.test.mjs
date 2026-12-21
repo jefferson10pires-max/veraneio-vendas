@@ -31,6 +31,18 @@ const adm = () => env.authenticatedContext("adm").firestore();
 const lead = (x = {}) => ({ nome: "Cliente", tel: "(22) 99999-0000", itens: [{ id: "y1", nome: "Anel", q: 1, preco: 40 }], total: 40, status: "abandonado", ts: serverTimestamp(), uid: "rev", ...x });
 
 // --- preço de atacado ---
+test("R98 a lista de revendedoras não é pública: abre um endereço, não lista todos", async () => {
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), "slugs/loja-rev"), { uid: "rev" }); });
+  for (const quem of [visitante(), estranho(), rev()]) {
+    await assertSucceeds(getDoc(doc(quem, "slugs/loja-rev")));
+    await assertSucceeds(getDoc(doc(quem, "lojas/rev")));
+    await assertSucceeds(getDoc(doc(quem, "banners/rev")));
+    for (const col of ["lojas", "slugs", "banners"]) await assertFails(getDocs(collection(quem, col)));
+  }
+  for (const col of ["lojas", "slugs", "banners"]) await assertSucceeds(getDocs(collection(adm(), col)));
+  await assertFails(getDocs(collection(visitante(), "lojas/rev/fotos")));
+  await assertSucceeds(getDocs(collection(rev(), "lojas/rev/fotos")));
+});
 test("R01 visitante não lê o atacado", async () => { await assertFails(getDocs(collection(visitante(), "atacado"))); });
 test("R02 conta qualquer (sem loja) NÃO lê o atacado nem produtos", async () => {
   await assertFails(getDocs(collection(estranho(), "atacado")));

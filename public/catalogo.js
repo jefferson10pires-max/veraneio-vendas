@@ -259,12 +259,14 @@ export async function buscarYampi(categorias, progresso = () => {}) {
       catch (e) { if (t === 4) throw e; }
       await new Promise((r) => setTimeout(r, 1500 * t));
     }
+    throw new Error("a Yampi não respondeu"); // nunca segue com resposta pela metade
   };
   const produtos = new Map(), novidades = new Set(), ranks = new Map();
   const todas = [...categorias, "novidades"];
   for (let ci = 0; ci < todas.length; ci++) {
     const slug = todas[ci];
-    const c = await get(`search/products/count?context=category&slug=${encodeURI(slug)}&limit=100`).catch(() => null);
+    const c = await get(`search/products/count?context=category&slug=${encodeURI(slug)}&limit=100`)
+      .catch((e) => { throw new Error(`não deu para contar as peças de "${slug}" na Yampi (${e.message}). Nada foi alterado. Tente de novo em alguns minutos.`); });
     const pages = (c && c.data && c.data.total_pages) || 1;
     for (let page = 1; page <= pages; page++) {
       progresso(`Buscando ${slug} (${ci + 1}/${todas.length}) · página ${page}/${pages} · ${produtos.size} peças`);

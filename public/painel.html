@@ -497,7 +497,7 @@ async function apiPag(acao,dados={}){const t=await A.getIdToken(auth.currentUser
   const r=await fetch("/api/assinatura",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+t},body:JSON.stringify({acao,...dados})});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.erro||"falha"),{codigo:j.erro});return j}
 const ERROS_PAG={sem_valor:"A assinatura ainda não está disponível. Fale com a Veraneio.",ja_tem_cartao:"Você já tem assinatura ativa no cartão.",
-  cartao_invalido:"Confira os dados do cartão.",mp_recusou:"O Mercado Pago recusou. Confira os dados ou tente outro cartão.",sem_login:"Sua sessão expirou. Entre de novo."};
+  cartao_invalido:"Confira os dados do cartão.",mp_recusou:"O Mercado Pago recusou. Confira os dados ou tente outro cartão.",sem_login:"Sua sessão expirou. Entre de novo.",em_andamento:"Sua assinatura já está sendo feita. Espere um minuto.",em_analise:"O Mercado Pago demorou para responder. Não tente de novo agora: em até 10 minutos, reabra o painel e veja se você já é Assinante."};
 const erroPag=e=>ERROS_PAG[e&&e.codigo]||"Não foi possível falar com o Mercado Pago agora. Tente de novo em instantes.";
 /* depois de pagar: relê o plano; se acabou de virar assinante, devolve as peças próprias para a loja */
 async function recarregarPlano(){const era=ASS();
@@ -568,34 +568,37 @@ const temRascunho=()=>RAS.loja||RAS.precos||RAS.banners||RAS.mudou;
 function pubBar(){const b=$("pubbar");if(!b)return;b.hidden=VENC()||(!temRascunho()&&!pubAndando);
   $("pubBtn").disabled=pubAndando;$("pubBtn").textContent=pubAndando?"Publicando…":"Publicar atualização";
   $("pubTxt").textContent=pubAndando?"Atualizando a sua loja…":"Você tem mudanças que ainda não estão na loja."}
-function rascunho(nome,dados,merge){RAS[nome]=true;pubBar();
+/* versão de cada rascunho: se mudou durante a publicação, o rascunho novo fica guardado para publicar depois */
+const VR={loja:0,precos:0,banners:0,mudou:0};
+function rascunho(nome,dados,merge){if(nome!=="precos")VR[nome]++;RAS[nome]=true;pubBar();
   filaRas=filaRas.then(()=>setDoc(rasRef(nome),{...dados,em:serverTimestamp()},merge?{merge:true}:undefined)).catch(e=>{console.error(e);toast("Não foi possível salvar. Verifique sua internet.")});return filaRas}
 const marcarMudou=()=>rascunho("mudou",{});
 function salvarLoja(campos,quiet){Object.assign(L,campos);rascunho("loja",campos,true).then(()=>{if(!quiet)flash()})}
 let pend={};
-function salvarCampo(k,v){pend[k]=v;L[k]=v;RAS.loja=true;pubBar();clearTimeout(saveT.c);saveT.c=setTimeout(()=>{const c=pend;pend={};rascunho("loja",c,true).then(flash)},700)}
+function salvarCampo(k,v){pend[k]=v;L[k]=v;VR.loja++;RAS.loja=true;pubBar();clearTimeout(saveT.c);saveT.c=setTimeout(()=>{const c=pend;pend={};rascunho("loja",c,true).then(flash)},700)}
 const CAMPOS_LOJA=["nome","cor","logo","frase","sobre","aviso","frete","freteRegra","parcelas","insta","whats","barra","rodape","modo","destaques"];
 async function publicarAtualizacao(){
   if(pubAndando)return;pubAndando=true;pubBar();
   try{
     clearTimeout(saveT.c);if(Object.keys(pend).length){const c=pend;pend={};rascunho("loja",c,true)}
     if(saveT.p){clearTimeout(saveT.p);saveT.p=null;await gravarPrecosRascunho()}
-    await filaRas;await filaPub;
-    if(RAS.loja){const s=await getDoc(rasRef("loja"));if(s.exists()){const d=s.data(),up={};CAMPOS_LOJA.forEach(k=>{if(k in d)up[k]=d[k]});if(Object.keys(up).length)await updateDoc(doc(db,"lojas",U.uid),up)}}
-    if(RAS.banners)await setDoc(doc(db,"banners",U.uid),{itens:BAN||[],em:serverTimestamp()});
-    await Promise.all([carregarProds(),carregarProprios()]);
-    await setDoc(doc(db,"precos",U.uid),{...precosLimpos(),atualizadoEm:serverTimestamp()});
-    await C.publicarLoja(F,db,U.uid,PR,PRODS,ASS()?PROPRIOS:[]);
-    await limparFotosVelhas();
-    await Promise.all(["loja","precos","banners","mudou"].map(n=>RAS[n]?deleteDoc(rasRef(n)).catch(()=>{}):null));
-    RAS={loja:false,precos:false,banners:false,mudou:false};
+    await filaRas;await filaPub;await Promise.all([carregarProds(),carregarProprios()]);
+    /* fotografia do que vai ser publicado agora: o que ela mudar daqui em diante espera a próxima publicação */
+    const v0={...VR},tem={...RAS},P0=structuredClone(precosLimpos()),B0=[...(BAN||[])],M0=[...(PROPRIOS||[])];
+    if(tem.loja){const s=await getDoc(rasRef("loja"));if(s.exists()){const d=s.data(),up={};CAMPOS_LOJA.forEach(k=>{if(k in d)up[k]=d[k]});if(Object.keys(up).length)await updateDoc(doc(db,"lojas",U.uid),up)}}
+    if(tem.banners)await setDoc(doc(db,"banners",U.uid),{itens:B0,em:serverTimestamp()});
+    await setDoc(doc(db,"precos",U.uid),{...P0,atualizadoEm:serverTimestamp()});
+    await C.publicarLoja(F,db,U.uid,P0,PRODS,ASS()?M0:[]);
+    await limparFotosVelhas(P0.fotos,M0);
+    filaRas=filaRas.then(()=>Promise.all(Object.keys(VR).map(async n=>{if(!tem[n]||VR[n]!==v0[n])return;
+      await deleteDoc(rasRef(n)).catch(()=>{});if(VR[n]===v0[n])RAS[n]=false})));await filaRas;
     toast("Loja atualizada! As clientes já veem as mudanças.")}
   catch(e){console.error(e);toast("Não foi possível publicar. Confira a internet e tente de novo.")}
   finally{pubAndando=false;pubBar()}}
 /* fotos próprias ficam numa versão nova a cada troca; depois de publicar, apaga as versões que a loja não usa mais */
-async function limparFotosVelhas(){try{
-  const usa=new Set();for(const [k,v] of Object.entries(PR.fotos||{}))if(v&&v.n)usa.add(k+"~"+v.v);
-  for(const p of PROPRIOS||[])if(p.fotosN)usa.add(p.id+"~"+p.fotosV);
+async function limparFotosVelhas(pubFotos,pubProprios){try{
+  const usa=new Set();for(const f of [pubFotos,PR.fotos])for(const [k,v] of Object.entries(f||{}))if(v&&v.n)usa.add(k+"~"+v.v);
+  for(const p of [...(pubProprios||[]),...(PROPRIOS||[])])if(p.fotosN)usa.add(p.id+"~"+p.fotosV);
   const s=await getDocs(collection(db,"lojas",U.uid,"fotos"));
   await Promise.all(s.docs.filter(d=>d.id.includes("~")&&!usa.has(d.id)).map(d=>deleteDoc(d.ref)))}catch(e){console.error(e)}}
 function flash(){const el=$("saved");if(!el)return;el.textContent="Salvo ✓";clearTimeout(el._t);el._t=setTimeout(()=>el.textContent="",1600)}
@@ -1153,9 +1156,11 @@ const _fp={};
 const versaoFoto=id=>{const p=(PROPRIOS||[]).find(x=>x.id===id);return p?p.fotosV:PR.fotos&&PR.fotos[id]&&PR.fotos[id].v};
 function fotosProprias(id){if(!_fp[id])_fp[id]=(async()=>{const v=versaoFoto(id);
     if(v){const s=await getDoc(doc(db,"lojas",U.uid,"fotos",id+"~"+v));if(s.exists())return s.data().fotos||[]}
-    const s=await getDoc(doc(db,"lojas",U.uid,"fotos",id));return (s.exists()&&s.data().fotos)||[]})().catch(()=>[]);return _fp[id]}
+    const s=await getDoc(doc(db,"lojas",U.uid,"fotos",id));return (s.exists()&&s.data().fotos)||[]})().catch(e=>{delete _fp[id];throw e});return _fp[id]}
+/* para editar: se as fotos não carregarem, não abre a edição (salvar sem elas apagaria as fotos) */
+async function fotosParaEditar(id){try{return [...(await fotosProprias(id))]}catch(e){console.error(e);toast("Não deu para carregar as suas fotos. Confira a internet e toque em Editar de novo.");return null}}
 function encherMiniaturas(root){root.querySelectorAll("[data-fid]").forEach(el=>{const id=el.dataset.fid;el.removeAttribute("data-fid");
-  fotosProprias(id).then(l=>{if(l[0])el.innerHTML=`<img src="${esc(l[0])}" alt="">`})})}
+  fotosProprias(id).then(l=>{if(l[0])el.innerHTML=`<img src="${esc(l[0])}" alt="">`}).catch(()=>{})})}
 
 async function tPecas(){
   const ok=vez();if(!PRODS||!PROPRIOS)loading();
@@ -1185,6 +1190,7 @@ async function tPecas(){
   $("plist").onclick=e=>{const r=e.target.closest("[data-rest]");if(r){restaurar(r.dataset.rest);return}
     const f=e.target.closest("[data-foto]");if(f)return formPeca(f.dataset.foto);
     const ar=e.target.closest("[data-arte]");if(ar)return gerarArte(ar.dataset.arte);
+    const ln=e.target.closest("[data-link]");if(ln)return linkPeca(ln.dataset.link);
     if(e.target.closest("[data-bloq]"))return toast("Peça bloqueada: no plano gratuito suas peças não aparecem na loja. Ela volta quando você for Assinante.");
     const ed=e.target.closest("[data-edit]");if(ed)ASS()?formPropria(ed.dataset.edit):toast(MSG_ASS())};
   $("plist").onchange=e=>{const t=e.target,id=t.dataset.pe||t.dataset.site||t.dataset.en;if(!id)return;
@@ -1270,7 +1276,7 @@ function pecas(){
     <div class="th" ${fp?`data-fid="${esc(p.id)}"`:""}>${!fp&&p.fotos&&p.fotos[0]?`<img src="${esc(mini(p.fotos[0]))}" alt="" loading="lazy" decoding="async">`:""}</div>
     <div class="nm">${esc(nm)}<small>${p.proprio?"Sua peça · ":""}${esc(p.cat||"")} · ${precoTxt(p)}${fp&&!p.proprio?" · sua foto":""}</small>${renomeada(p)?`<small class="orig">Veraneio: ${esc(p.nome)}</small>`:""}${p.fora?`<small class="orig">Saiu do catálogo Veraneio. Fica na sua loja enquanto estiver como pronta entrega.</small>`:""}</div>
     <div class="pacts">${p.proprio?`<button class="btn btn-ghost btn-sm" type="button" data-edit="${esc(p.id)}" aria-label="Editar ${esc(nm)}">${I.edit}Editar</button>`
-      :`<button class="btn btn-ghost btn-sm" type="button" data-foto="${esc(p.id)}" aria-label="Editar peça: ${esc(nm)}">${I.edit}Editar</button>`}<button class="btn btn-ghost btn-sm" type="button" data-arte="${esc(p.id)}" aria-label="Gerar arte: ${esc(nm)}">${I.arte}Arte</button></div>
+      :`<button class="btn btn-ghost btn-sm" type="button" data-foto="${esc(p.id)}" aria-label="Editar peça: ${esc(nm)}">${I.edit}Editar</button>`}<button class="btn btn-ghost btn-sm" type="button" data-arte="${esc(p.id)}" aria-label="Gerar arte: ${esc(nm)}">${I.arte}Arte</button><button class="btn btn-ghost btn-sm" type="button" data-link="${esc(p.id)}" aria-label="Link da peça: ${esc(nm)}">${I.share}Link</button></div>
     <div class="sws">${usaPE()?`<label class="pe"><input type="checkbox" role="switch" data-pe="${esc(p.id)}" ${pe.has(p.id)&&!(usaSite()&&oc.has(p.id))?"checked":""} ${usaSite()&&oc.has(p.id)?"disabled":""} aria-label="Pronta entrega: ${esc(nm)}">Pronta entrega</label>`:""}
       ${usaEn()?`<label class="pe site"><input type="checkbox" role="switch" data-en="${esc(p.id)}" ${en.has(p.id)&&!oc.has(p.id)?"checked":""} aria-label="Encomenda: ${esc(nm)}">Encomenda</label>`:""}
       ${so?"":`<label class="pe site"><input type="checkbox" role="switch" data-site="${esc(p.id)}" ${o?"":"checked"} aria-label="No site: ${esc(nm)}">No site</label>`}</div></div>`}).join("")
@@ -1423,10 +1429,25 @@ function ligarJuntos(id){
 }
 function gravarJuntos(id,l){PR.juntos=PR.juntos||{};if(l.length)PR.juntos[id]=l;else delete PR.juntos[id]}
 
+/* link que abre a loja direto nesta peça, para mandar para a cliente */
+const pecaURL=id=>`${lojaURL()}/p/${encodeURIComponent(id)}`;
+function linkPeca(id){
+  const p=todas().find(x=>x.id===id);if(!p)return;
+  const url=pecaURL(id),nm=nomeLoja(p),oc=new Set(PR.ocultas||[]),fora=!naLoja(id,oc,new Set(PR.pronta||[]),new Set(PR.encomenda||[]));
+  const msg=`${nm}\n${brl(precoVenda(p).preco)}\n${url}`;
+  abrirFolha("Link da peça",`<div style="display:flex;flex-direction:column;gap:12px"><b>${esc(nm)}</b>
+    <div class="linkbox"><code id="lpU">${esc(url.replace(/^https?:\/\//,""))}</code></div>
+    ${fora?`<p class="hint" id="lpA" style="margin:0;color:var(--danger)">Esta peça não aparece na sua loja. Coloque ela na loja e publique antes de mandar o link.</p>`:temRascunho()?`<p class="hint" id="lpA" style="margin:0">Você tem mudanças para publicar. Publique antes de mandar o link, para a cliente ver a peça certa.</p>`:`<p class="hint" style="margin:0">A cliente abre a loja direto nesta peça.</p>`}
+    <div class="row"><a class="btn btn-wa btn-sm" id="lpW" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${I.chat}Enviar no WhatsApp</a>
+      <button class="btn btn-ghost btn-sm" type="button" id="lpC">${I.copy}Copiar link</button></div></div>`);
+  $("lpC").onclick=async()=>{try{await navigator.clipboard.writeText(url);toast("Link da peça copiado")}catch(e){toast(url)}};
+}
+
 /* editar uma peça da Veraneio só na loja desta revendedora: nome, preço, descrição e fotos */
 async function formPeca(id){
   const p=(PRODS||[]).find(x=>x.id===id);if(!p)return;
-  const tinha=temFotoPropria(p),minhas=tinha?[...(await fotosProprias(id))]:[],nomeAtual=(PR.nomes&&PR.nomes[id])||"";
+  const tinha=temFotoPropria(p),minhas=tinha?await fotosParaEditar(id):[];if(!minhas)return;
+  const nomeAtual=(PR.nomes&&PR.nomes[id])||"";
   abrirFolha("Editar peça",`<div class="field"><label for="ffN">Nome na sua loja</label><input id="ffN" maxlength="80" value="${esc(nomeAtual||p.nome)}">
       <span class="hint">Nome da Veraneio: ${esc(p.nome)}${nomeAtual?` · <button type="button" class="linkbtn" id="ffNV">Usar o nome da Veraneio</button>`:""}</span></div>
     <div class="field"><label for="ffP">Preço exato na sua loja (R$, opcional)</label><input id="ffP" type="text" inputmode="decimal" autocomplete="off" value="${reaisTxt((PR.fixo||{})[id])}" placeholder="${esc(brl(precoFinal(p.preco,{...PR,fixo:{}},id)))} pela sua margem">
@@ -1476,7 +1497,7 @@ async function formPeca(id){
 /* cadastrar / editar uma peça própria da revendedora */
 async function formPropria(id){
   const p=id?{...(PROPRIOS||[]).find(x=>x.id===id)}:{id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nome:"",cat:"",preco:"",desc:"",novo:true};
-  const novo=!id,fotos=!novo&&p.fotosN?[...(await fotosProprias(p.id))]:[];
+  const novo=!id,fotos=!novo&&p.fotosN?await fotosParaEditar(p.id):[];if(!fotos)return;
   const cats=[...new Set(todas().map(x=>x.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt"));
   const pe=(PR.pronta||[]).includes(p.id)||novo;
   abrirFolha(novo?"Nova peça":"Editar peça",`<form id="npF" novalidate>
@@ -1604,7 +1625,7 @@ async function tPrecos(){
   if(!ok())return;
   const cats=[...new Set(PRODS.map(p=>p.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt"));
   if(ui.mcat!=="Todas"&&!cats.includes(ui.mcat))ui.mcat="Todas";
-  $("main").innerHTML=`<div class="box"><h2>Preços</h2><p class="lead">A sua margem entra sempre em cima do preço de atacado Veraneio. As clientes veem o preço novo assim que aparecer “Salvo”.</p>
+  $("main").innerHTML=`<div class="box"><h2>Preços</h2><p class="lead">A sua margem entra sempre em cima do preço de atacado Veraneio. As clientes veem o preço novo depois que você tocar em “Publicar atualização”.</p>
     <div class="stats"><div class="stat"><span>Margem</span><b class="num" id="sM"></b></div><div class="stat"><span>Preço médio</span><b class="num" id="sP"></b></div><div class="stat"><span>Lucro/peça</span><b class="num profit" id="sL"></b></div></div>
     <div class="field"><label for="fM">Margem padrão (todas as peças)</label><div class="slider-row"><input type="range" id="fM" min="0" max="300" step="5" value="${PR.margem}"><output class="num" id="oM"></output></div></div>
     <div class="field"><span class="flabel">Arredondar preço</span><div class="seg" id="seg">${[["none","Exato"],["90","Final ,90"],["int","Inteiro"]].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${PR.arred===v}">${l}</button>`).join("")}</div></div>
@@ -1660,18 +1681,21 @@ let _cati=null,_catiDe=null;const CATI=()=>{if(_catiDe!==PRODS){_cati={};PRODS.f
 let filaPub=Promise.resolve(),pendPub=0;
 function status(t){const a=$("pcStatus");if(a)a.textContent=t}
 function precosLimpos(){
-  const ids=new Set(todas().map(p=>p.id)),exl=[...new Set((PR.excluidas||[]).filter(i=>ids.has(i)))],oc=[...new Set([...(PR.ocultas||[]),...exl])].filter(i=>ids.has(i)),pe=(PR.pronta||[]).filter(i=>ids.has(i)&&!oc.includes(i)),enc=[...new Set((PR.encomenda||[]).filter(i=>ids.has(i)&&!oc.includes(i)))];PR.encomenda=enc;
-  const fo={};for(const [k,v] of Object.entries(PR.fotos||{}))if(ids.has(k)&&v&&v.n)fo[k]=v;
-  const nm={};for(const [k,v] of Object.entries(PR.nomes||{}))if(ids.has(k)&&String(v||"").trim())nm[k]=String(v).trim().slice(0,80);
-  const fx={};for(const [k,v] of Object.entries(PR.fixo||{}))if(ids.has(k)&&Number(v)>0)fx[k]=Math.round(Number(v)*100)/100;
-  const ds={};for(const [k,v] of Object.entries(PR.descs||{}))if(ids.has(k)&&String(v||"").trim())ds[k]=String(v).trim().slice(0,600);
-  const pm={};for(const [k,v] of Object.entries(PR.promos||{}))if(ids.has(k)&&C.pctPromo(v))pm[k]=C.pctPromo(v);PR.promos=pm;
-  const vs={};for(const [k,v] of Object.entries(PR.vars||{}))if(ids.has(k)&&v&&typeof v==="object"){const l=C.limparVar(v);vs[k]=l||{nome:"",ops:[]}}PR.vars=vs;
-  const jt={};for(const [k,v] of Object.entries(PR.juntos||{}))if(ids.has(k)&&Array.isArray(v)){const l=[...new Set(v.map(String))].filter(j=>j!==k&&ids.has(j)).slice(0,3);if(l.length)jt[k]=l}PR.juntos=jt;
+  const ids=new Set(todas().map(p=>p.id));
+  /* peça que saiu do catálogo pode voltar: preço, nome, fotos, desconto e "escondida" dela ficam guardados. Só limpa peça própria que ela excluiu */
+  const fica=k=>ids.has(k)||!/^r[a-z0-9]{9,13}$/.test(k);
+  const exl=[...new Set((PR.excluidas||[]).filter(fica))],oc=[...new Set([...(PR.ocultas||[]),...exl])].filter(fica),pe=(PR.pronta||[]).filter(i=>ids.has(i)&&!oc.includes(i)),enc=[...new Set((PR.encomenda||[]).filter(i=>fica(i)&&!oc.includes(i)))];PR.encomenda=enc;
+  const fo={};for(const [k,v] of Object.entries(PR.fotos||{}))if(fica(k)&&v&&v.n)fo[k]=v;
+  const nm={};for(const [k,v] of Object.entries(PR.nomes||{}))if(fica(k)&&String(v||"").trim())nm[k]=String(v).trim().slice(0,80);
+  const fx={};for(const [k,v] of Object.entries(PR.fixo||{}))if(fica(k)&&Number(v)>0)fx[k]=Math.round(Number(v)*100)/100;
+  const ds={};for(const [k,v] of Object.entries(PR.descs||{}))if(fica(k)&&String(v||"").trim())ds[k]=String(v).trim().slice(0,600);
+  const pm={};for(const [k,v] of Object.entries(PR.promos||{}))if(fica(k)&&C.pctPromo(v))pm[k]=C.pctPromo(v);PR.promos=pm;
+  const vs={};for(const [k,v] of Object.entries(PR.vars||{}))if(fica(k)&&v&&typeof v==="object"){const l=C.limparVar(v);vs[k]=l||{nome:"",ops:[]}}PR.vars=vs;
+  const jt={};for(const [k,v] of Object.entries(PR.juntos||{}))if(fica(k)&&Array.isArray(v)){const l=[...new Set(v.map(String))].filter(j=>j!==k&&fica(j)).slice(0,3);if(l.length)jt[k]=l}PR.juntos=jt;
   PR.ocultas=oc;PR.excluidas=exl;PR.pronta=pe;PR.fotos=fo;PR.nomes=nm;PR.fixo=fx;PR.descs=ds;
   return {margem:Math.min(1000,Math.max(0,Number(PR.margem)||0)),arred:String(PR.arred??"90"),over:PR.over&&typeof PR.over==="object"&&!Array.isArray(PR.over)?PR.over:{},fixo:fx,pronta:pe,ocultas:oc,excluidas:exl,fotos:fo,nomes:nm,descs:ds,promos:pm,vars:vs,juntos:jt,encomenda:enc,modo:modo()}}
 async function gravarPrecosRascunho(){await Promise.all([carregarProds(),carregarProprios()]);await rascunho("precos",precosLimpos())}
-function salvarPrecos(){clearTimeout(saveT.p);status("Salvando…");pendPub++;RAS.precos=true;pubBar();saveT.p=setTimeout(()=>{saveT.p=null;
+function salvarPrecos(){clearTimeout(saveT.p);status("Salvando…");pendPub++;VR.precos++;RAS.precos=true;pubBar();saveT.p=setTimeout(()=>{saveT.p=null;
   filaPub=filaPub.then(async()=>{
     try{await gravarPrecosRascunho();flash();status("Salvo ✓ — toque em Publicar atualização para ir para a loja")}
     catch(e){console.error(e);status("Não foi possível salvar. Confira a internet.");toast("Não foi possível salvar. Confira a internet e tente de novo.")}

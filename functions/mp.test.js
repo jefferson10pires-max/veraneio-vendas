@@ -161,3 +161,55 @@ test("cancelar cartão guarda quem cancelou e o motivo (limpo); ADM sem motivo",
   assert.deepEqual(motivoLimpo({ codigo: "hack", texto: "x" }), { codigo: "outro", texto: "x" });
   assert.equal(motivoLimpo("texto solto"), null);
 });
+
+/* ---------- cartão nunca em dobro ---------- */
+const OK_CARTAO = (n) => ({ id: "pre" + n, status: "authorized" });
+const BUSCA = "GET /preapproval/search?payer_email=a%40b.com&status=authorized&limit=50";
+const T1 = "a".repeat(32), T2 = "b".repeat(32);
+const posts = (ch) => ch.filter((c) => c.method === "POST" && c.path === "/preapproval").length;
+
+test("cartão: dois envios ao mesmo tempo criam uma assinatura só", async () => {
+  let n = 0;
+  const { s, chamadas } = montar({ docs: base, respostas: { [BUSCA]: { results: [] }, "POST /preapproval": async () => { await new Promise((r) => setTimeout(r, 10)); return OK_CARTAO(++n); } } });
+  const p1 = s.assinarCartao("u1", "a@b.com", { token: T1 });
+  await new Promise((r) => setTimeout(r, 3));
+  await assert.rejects(s.assinarCartao("u1", "a@b.com", { token: T2 }), (e) => e.codigo === "em_andamento");
+  await p1;
+  assert.equal(posts(chamadas), 1);
+});
+test("cartão: sem resposta do Mercado Pago não cria outra; acha a que ficou pronta (sem pegar a de outra loja)", async () => {
+  const resp = { [BUSCA]: { results: [] }, "POST /preapproval": new Error("TimeoutError") };
+  const { s, banco, chamadas } = montar({ docs: base, respostas: resp });
+  await assert.rejects(s.assinarCartao("u1", "a@b.com", { token: T1 }), (e) => e.codigo === "em_analise");
+  resp["POST /preapproval"] = OK_CARTAO(2);
+  resp[BUSCA] = { results: [{ id: "preX", status: "authorized", external_reference: "outra" }] };
+  await assert.rejects(s.assinarCartao("u1", "a@b.com", { token: T2 }), (e) => e.codigo === "em_analise");
+  assert.equal(posts(chamadas), 1);
+  resp[BUSCA] = { results: [{ id: "pre1", status: "authorized", external_reference: "u1", auto_recurring: { transaction_amount: 39.9 } }] };
+  await s.assinarCartao("u1", "a@b.com", { token: T2 });
+  assert.equal(posts(chamadas), 1);
+  assert.equal(banco["assinaturas/u1"].cartao.id, "pre1");
+  assert.equal(banco["planos/u1"].plano, "assinante");
+});
+test("cartão: criação sem resposta é assumida quando o aviso do Mercado Pago chega; aviso solto não é", async () => {
+  const pre = { id: "pre1", status: "authorized", external_reference: "u1", auto_recurring: { transaction_amount: 39.9 } };
+  const a = montar({ docs: { ...base, "assinaturas/u1": { cartaoIncerto: AGORA - 5000 } }, respostas: { "GET /preapproval/pre1": pre } });
+  assert.equal(await a.s.aviso("subscription_preapproval", "pre1"), "cartao_adotado");
+  assert.equal(a.banco["assinaturas/u1"].cartao.id, "pre1");
+  const b = montar({ docs: { ...base, "assinaturas/u1": {} }, respostas: { "GET /preapproval/pre1": pre } });
+  assert.equal(await b.s.aviso("subscription_preapproval", "pre1"), "desconhecido");
+});
+test("cartão: recusa clara deixa tentar de novo na hora; busca fora do ar não impede a primeira assinatura", async () => {
+  const resp = { "POST /preapproval": new Erro("mp_recusou", 400) };
+  const { s, banco } = montar({ docs: base, respostas: resp });
+  await assert.rejects(s.assinarCartao("u1", "a@b.com", { token: T1 }), (e) => e.codigo === "mp_recusou");
+  resp["POST /preapproval"] = OK_CARTAO(1);
+  await s.assinarCartao("u1", "a@b.com", { token: T2 });
+  assert.equal(banco["assinaturas/u1"].cartao.id, "pre1");
+});
+test("cartão: assinar de novo limpa data e motivo do cancelamento antigo", async () => {
+  const { s, banco } = montar({ docs: { ...base, "assinaturas/u1": { cartao: { id: "v", status: "cancelled", canceladoEm: 1, canceladoPor: "revendedora", motivo: { codigo: "preco" } } } }, respostas: { [BUSCA]: { results: [] }, "POST /preapproval": OK_CARTAO(1) } });
+  await s.assinarCartao("u1", "a@b.com", { token: T1 });
+  const c = banco["assinaturas/u1"].cartao;
+  assert.deepEqual([c.canceladoEm, c.canceladoPor, c.motivo], [null, null, null]); // null (e não ausente): no banco o merge junta os campos antigos
+});

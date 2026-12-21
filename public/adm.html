@@ -518,8 +518,11 @@ async function carregarVendasRede(P){
   const ms=t=>{const d=toDate(t);return d&&!isNaN(d)?d.getTime():0},it=x=>(Array.isArray(x)?x:[]).slice(0,80).map(i=>({id:String((i&&i.id)||""),nome:String((i&&i.nome)||"").slice(0,160),q:num(i&&i.q,999)||1,preco:num(i&&i.preco)}));
   const vendas=[];
   /* a loja é sempre a do caminho do documento (nunca um campo gravado por visitante) */
-  l.docs.forEach(x=>{const d=x.data();if(d.status==="recuperado"||d.venda==="vendido")vendas.push({uid:x.ref.parent.parent.id,ms:ms(d.ts),total:num(d.total),cliente:String(d.nome||"").slice(0,100),origem:"loja",itens:it(d.itens)})});
-  v.docs.forEach(x=>{const d=x.data();vendas.push({uid:x.ref.parent.parent.id,ms:ms(d.data),total:num(d.total),cliente:String(d.cliente||"").slice(0,100),origem:V_ORIG[d.origem]&&d.origem!=="loja"?d.origem:"outro",itens:it(d.itens)})});
+  /* mesma conta do painel dela: vale a etapa do pedido; cancelado (ou ainda "novo") não entra */
+  const CONTA=["pago","separacao","enviado","entregue"],ETS=[...CONTA,"novo","cancelado"];
+  const vale=(d,padrao)=>CONTA.includes(ETS.includes(d.etapa)?d.etapa:padrao);
+  l.docs.forEach(x=>{const d=x.data();if(d.status!=="abandonado"&&vale(d,d.status==="recuperado"||d.venda==="vendido"?"pago":"novo"))vendas.push({uid:x.ref.parent.parent.id,ms:ms(d.ts),total:num(d.total),cliente:String(d.nome||"").slice(0,100),origem:"loja",itens:it(d.itens)})});
+  v.docs.forEach(x=>{const d=x.data();if(vale(d,"pago"))vendas.push({uid:x.ref.parent.parent.id,ms:ms(d.data),total:num(d.total),cliente:String(d.cliente||"").slice(0,100),origem:V_ORIG[d.origem]&&d.origem!=="loja"?d.origem:"outro",itens:it(d.itens)})});
   VREDE={chave,vendas};
 }
 function vCmp(cur,prev,P){
@@ -1018,6 +1021,14 @@ async function importarYampi(forcar){
     if($("yImp")){$("yImp").disabled=false;$("yImp").textContent="Tentar de novo"}}
   finally{importando=false}
 }
+/* publica uma loja com os preços de AGORA (não os do começo da fila). Se ela publicou enquanto o ADM gravava, refaz com o que ela publicou */
+async function publicarUma(uid,modo,at,proprios){
+  const ler=async()=>{const [p,l]=await Promise.all([getDoc(doc(db,"precos",uid)),getDoc(doc(db,"lojas",uid))]);const m=l.exists()?l.data().modo:null;return {p:p.exists()?p.data():null,modo:C.modoValido(m)?m:modo}};
+  const marca=x=>JSON.stringify([x.p,x.modo]);
+  let a=await ler();
+  for(let i=0;i<3&&a.p;i++){await C.publicarLoja(F,db,uid,{...a.p,...(a.modo?{modo:a.modo}:{})},at,proprios);
+    const b=await ler();if(marca(b)===marca(a))return;a=b}
+}
 /* monta o catálogo de atacado a partir dos produtos e publica em todas as lojas */
 async function publicarTodas(prog=()=>{}){
   const pr=await getDocs(collection(db,"precos"));let n=0;const falhas=[];
@@ -1037,7 +1048,7 @@ async function publicarTodas(prog=()=>{}){
     (await getDocs(collection(db,"planos"))).docs.forEach(d=>pl[d.id]=C.situacaoPlano(d.data(),cfg).assinante?"assinante":"gratuito")}catch(e){pl=null}
   /* uma loja com problema não impede as outras de serem atualizadas */
   for(const d of pr.docs){prog(`Atualizando lojas ${++n}/${pr.size}`);
-    try{await C.publicarLoja(F,db,d.id,{...d.data(),...(modoLoja[d.id]?{modo:modoLoja[d.id]}:{})},at,!pl||pl[d.id]==="assinante"?"publicados":[])}catch(e){console.error("publicarLoja",d.id,e);falhas.push(d.id)}}
+    try{await publicarUma(d.id,modoLoja[d.id],at,!pl||pl[d.id]==="assinante"?"publicados":[])}catch(e){console.error("publicarLoja",d.id,e);falhas.push(d.id)}}
   if(falhas.length){const nomes=falhas.map(u=>(LOJAS.find(l=>l.uid===u)||{}).nome||u);throw new Error(`${falhas.length} loja(s) não foram atualizadas: ${nomes.join(", ")}`)}
 }
 let pubT=null;
