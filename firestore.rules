@@ -185,7 +185,8 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['primeiroAcesso'])
         && request.resource.data.primeiroAcesso == request.time;
       allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['plano', 'primeiroAcesso', 'mudadoEm', 'pagoAte', 'origem', 'gratisAte', 'manualForma', 'manualDesde', 'manualValor'])
+        && request.resource.data.keys().hasOnly(['plano', 'primeiroAcesso', 'mudadoEm', 'pagoAte', 'origem', 'gratisAte', 'manualForma', 'manualDesde', 'manualValor', 'canceladoEm'])
+        && (request.resource.data.get('canceladoEm', null) == null || request.resource.data.canceladoEm is timestamp)
         && (request.resource.data.get('manualForma', null) == null || request.resource.data.manualForma in ['pix', 'dinheiro', 'transferencia', 'cartao', 'outro'])
         && (request.resource.data.get('manualDesde', null) == null || request.resource.data.manualDesde is timestamp)
         && (request.resource.data.get('manualValor', null) == null || (request.resource.data.manualValor is number && request.resource.data.manualValor > 0 && request.resource.data.manualValor <= 100000))

@@ -43,6 +43,13 @@ test("R98 a lista de revendedoras não é pública: abre um endereço, não list
   await assertFails(getDocs(collection(visitante(), "lojas/rev/fotos")));
   await assertSucceeds(getDocs(collection(rev(), "lojas/rev/fotos")));
 });
+test("R97 data do cancelamento no plano: só o ADM grava, e só como data", async () => {
+  const p = (db) => doc(db, "planos/rev");
+  await assertSucceeds(setDoc(p(adm()), { plano: "gratuito", pagoAte: null, origem: null, canceladoEm: serverTimestamp(), mudadoEm: serverTimestamp() }, { merge: true }));
+  await assertSucceeds(setDoc(p(adm()), { plano: "assinante", origem: "manual", canceladoEm: null }, { merge: true }));
+  await assertFails(setDoc(p(adm()), { canceladoEm: "ontem" }, { merge: true }));
+  await assertFails(setDoc(p(rev()), { canceladoEm: serverTimestamp() }, { merge: true }));
+});
 test("R01 visitante não lê o atacado", async () => { await assertFails(getDocs(collection(visitante(), "atacado"))); });
 test("R02 conta qualquer (sem loja) NÃO lê o atacado nem produtos", async () => {
   await assertFails(getDocs(collection(estranho(), "atacado")));

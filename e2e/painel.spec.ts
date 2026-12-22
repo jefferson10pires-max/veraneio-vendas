@@ -2648,7 +2648,7 @@ test.describe("RG correções da revisão geral", () => {
   });
 
   test("RG-11 tamanho que esgotou sai do carrinho e a cliente é avisada", async ({ page }) => {
-    await preparar(page, { seed: comLoja() }); await page.goto("/kailane-joias");
+    await preparar(page, { seed: comLoja() }); await page.goto("/kailane-joias"); await expect(page.locator('#grid [data-open="y2"]').first()).toBeVisible();
     await page.evaluate(() => localStorage.setItem("vrn-kailane-joias-sacola", JSON.stringify({ "y1|18": 1, "y1|16": 2 }))); await page.reload();
     await expect(page.locator("#toast")).toContainText("Anel (18)"); await expect(page.locator("#badge")).toHaveText("2");
   });
@@ -2684,5 +2684,52 @@ test.describe("RG correções da revisão geral", () => {
     await expect(page.locator("#toast")).toContainText("não está mais disponível"); await expect(page.locator("#grid")).toBeVisible();
     await page.goto("/nao-existe/p/y1"); await expect(page.getByText("Loja não encontrada")).toBeVisible();
     expect(erros).toEqual([]);
+  });
+});
+
+/* ---------- ADM: assinaturas por período ---------- */
+test.describe("AP assinaturas por período no ADM", () => {
+  const D = 864e5, meio = () => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.getTime(); };
+  const t = (ms: number) => ({ __ts: ms }), iso = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const abrirRes = async (page: Page) => { await entrar(page, "adm@teste.com", "/adm"); await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click(); await expect(page.locator("#pBox")).toBeVisible(); };
+  const nums = (page: Page) => page.evaluate(() => ["novos", "canc", "gratis", "excl"].map((k) => document.getElementById("pk_" + k)!.textContent));
+  const base = () => {
+    const h = meio(), loja = (u: string, nome: string, criado: number) => ({ [`lojas/${u}`]: { nome, slug: u + "-loja", cor: "#043034", status: "ativa", whats: "22999990000", criadoEm: t(criado) }, [`contas/${u}`]: { email: u + "@x.com" } });
+    return seed(10, {
+      ...loja("a1", "Nova Pix", h - 40 * D), "planos/a1": { plano: "assinante", origem: "pix", pagoAte: t(h + 25 * D) }, "assinaturas/a1/pagamentos/p1": { tipo: "pix", valor: 29.9, status: "approved", aplicado: true, pagoEm: t(h - 5 * D) },
+      ...loja("a2", "Antiga Cartão", h - 200 * D), "planos/a2": { plano: "assinante", origem: "cartao", pagoAte: t(h + 5 * D) }, "assinaturas/a2": { cartao: { id: "c", status: "authorized", desde: t(h - 3 * D) } }, "assinaturas/a2/pagamentos/p0": { tipo: "pix", valor: 29.9, status: "approved", aplicado: true, pagoEm: t(h - 90 * D) },
+      ...loja("a3", "Manual Hoje", h - 2 * D), "planos/a3": { plano: "assinante", origem: "manual", pagoAte: t(h + 30 * D), manualDesde: t(h) },
+      ...loja("a4", "Cancelou Loja", h - 100 * D), "planos/a4": { plano: "assinante", origem: "cartao", pagoAte: t(h + 9 * D) }, "assinaturas/a4": { cartao: { id: "d", status: "cancelled", desde: t(h - 60 * D), canceladoEm: t(h - 4 * D), canceladoPor: "revendedora" } },
+      ...loja("a5", "Venceu Loja", h - 100 * D), "planos/a5": { plano: "assinante", origem: "manual", manualDesde: t(h - 70 * D), pagoAte: t(h - 10 * D) },
+      ...loja("a6", "Grátis Nova", h - D), ...loja("a7", "Sem Data", h - 300 * D), "planos/a7": { plano: "assinante", origem: "manual", pagoAte: null },
+      "exclusoes/e1": { uid: "u9", nome: "Excluída Joias", slug: "excluida", email: "ex@x.com", por: "adm1", em: t(h - 6 * D) },
+    });
+  };
+  test("AP-1 cada período mostra os números e as lojas certas", async ({ page }) => {
+    const erros = await preparar(page, { seed: base() }); await abrirRes(page); const h = meio();
+    await expect.poll(() => nums(page)).toEqual(["2", "2", "2", "1"]); // 30 dias: a1 e a3; a4 e a5; a3 e a6 (a2 já era assinante antes)
+    await expect(page.locator("#pSem")).toContainText("2 assinantes estão sem data de início");
+    await page.locator('[data-pv="novos"]').click(); await expect(page.locator("#pLista .cl b:first-child").first()).toHaveText("Manual Hoje"); await expect(page.locator("#pLista")).toContainText("Nova Pix"); await expect(page.locator("#pLista")).not.toContainText("Antiga");
+    await page.locator('[data-pv="canc"]').click(); await expect(page.locator("#pLista")).toContainText("Cancelou Loja"); await expect(page.locator("#pLista")).toContainText("Venceu Loja"); await expect(page.locator('[data-pv="canc"]')).toContainText("1 cancelou · 1 venceu");
+    await page.locator('[data-pv="gratis"]').click(); await expect(page.locator("#pLista")).toContainText("já virou assinante"); await expect(page.locator('[data-pv="gratis"]')).toContainText("1 já assinou");
+    await page.locator('[data-pv="excl"]').click(); await expect(page.locator("#pLista")).toContainText("Excluída Joias");
+    await page.locator("#pPer").getByRole("button", { name: "Hoje" }).click(); expect(await nums(page)).toEqual(["1", "0", "0", "0"]); await expect(page.locator("#pLista")).toContainText("Ninguém neste período");
+    await page.locator("#pPer").getByRole("button", { name: "7 dias" }).click(); expect(await nums(page)).toEqual(["2", "1", "2", "1"]);
+    await page.locator("#pPer").getByRole("button", { name: "Personalizado" }).click(); await page.locator("#pDe").fill(iso(h - 95 * D)); await page.locator("#pAte").fill(iso(h - 60 * D));
+    await expect.poll(() => nums(page)).toEqual(["3", "0", "0", "0"]); // a2 (90), a5 (70), a4 (60): o último dia entra inteiro
+    await page.locator('[data-pv="novos"]').click(); await page.getByRole("button", { name: "Assinatura de Antiga Cartão (período)" }).click(); await expect(page.locator("#sheet")).toContainText("Antiga Cartão");
+    expect(erros).toEqual([]);
+  });
+  test("AP-2 manual que volta para gratuito passa a contar como cancelada no dia; virando assinante de novo, sai", async ({ page }) => {
+    await preparar(page, { seed: base() }); await abrirRes(page); await page.locator("#rq").fill("Manual Hoje");
+    const c = page.locator(".rescard"); await c.getByRole("button", { name: "Voltar para gratuito" }).click(); await page.locator("#gfOk").click();
+    await expect.poll(() => nums(page)).toEqual(["2", "3", "2", "1"]); await expect(c.locator(".canc")).toContainText("Assinatura cancelada");
+    await page.reload(); await page.locator("#nav").getByRole("button", { name: "Revendedoras" }).click(); await expect(page.locator("#pBox")).toBeVisible(); await expect.poll(() => nums(page)).toEqual(["2", "3", "2", "1"]);
+    await page.locator("#rq").fill("Manual Hoje"); await c.getByRole("button", { name: "Tornar assinante" }).click(); await page.locator("#asV").fill("29,90"); await page.locator("#asOk").click();
+    await expect.poll(() => nums(page)).toEqual(["2", "2", "2", "1"]);
+  });
+  test("AP-3 é só do ADM: revendedora não entra", async ({ page }) => {
+    await preparar(page, { seed: base() }); await entrar(page); await expect(page.locator("#pBox")).toHaveCount(0);
+    await page.goto("/adm"); await page.waitForTimeout(800); await expect(page.locator("#pBox")).toHaveCount(0); await expect(page.locator("#nav")).toHaveCount(0);
   });
 });

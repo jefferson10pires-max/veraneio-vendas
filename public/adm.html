@@ -189,6 +189,7 @@ a{color:inherit}
 .rescard .h b{display:block;font-size:16px;line-height:1.2}
 .vfs{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}.vfs legend{font-size:13px;font-weight:600;margin-bottom:6px;padding:0}.vop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.vop input[type=radio]{width:20px;height:20px;margin:0;flex:none}.vop label{font-weight:500;font-size:15px;margin:0}.vop input[type=date]{max-width:180px}
 .canc{margin-top:6px;border-radius:10px;padding:7px 10px;font-size:13px;line-height:1.4}.canc span{color:inherit;opacity:.85}.canc-pediu{background:#fff4dc;color:#7a4b00}.canc-cancelado,.canc-vencido{background:#fdecea;color:#8a1f16}
+.kpi.tq{border:1.5px solid transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}.kpi.tq[aria-pressed="true"]{border-color:var(--brand);background:var(--surface)}.kpi.tq small{display:block}
 .cls{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.cl{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:8px}.cl>div:first-child{flex:1;min-width:200px}.cl small{display:block;color:var(--muted);font-size:12px}
 .cbdg{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b3261e;color:#fff;font-size:11px;font-weight:700;margin-left:4px}
 .btn-exc{color:#b3261e}.btn-danger{background:#b3261e;color:#fff;border-color:#b3261e}.btn-danger:disabled{opacity:.45}
@@ -496,8 +497,8 @@ function tGeral(){
 const V_ORIG={loja:"Loja",whatsapp:"WhatsApp",presencial:"Presencial",instagram:"Instagram",outro:"Outro"};
 const V_PER=[["hoje","Hoje"],["ontem","Ontem"],["7d","7 dias"],["30d","30 dias"],["mes","Este mês"],["mespass","Mês passado"],["custom","Personalizado"]];
 const V_DIA=864e5,vIni=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x},vSoma=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
-function vPeriodo(){
-  const hoje=vIni(new Date()),am=vSoma(hoje,1),k=ui.vper||"30d";let ini,fim,pIni,pFim,vs;
+function vPeriodo(k=ui.vper||"30d",cde=ui.vde,cate=ui.vate){
+  const hoje=vIni(new Date()),am=vSoma(hoje,1);let ini,fim,pIni,pFim,vs;
   if(k==="hoje"){ini=hoje;fim=am;vs="ontem"}
   else if(k==="ontem"){ini=vSoma(hoje,-1);fim=hoje;vs="o dia anterior"}
   else if(k==="7d"){ini=vSoma(hoje,-6);fim=am;vs="os 7 dias anteriores"}
@@ -505,7 +506,7 @@ function vPeriodo(){
   else if(k==="mes"){ini=new Date(hoje.getFullYear(),hoje.getMonth(),1);fim=am;pIni=new Date(hoje.getFullYear(),hoje.getMonth()-1,1);
     pFim=new Date(pIni.getFullYear(),pIni.getMonth(),Math.min(hoje.getDate(),new Date(pIni.getFullYear(),pIni.getMonth()+1,0).getDate())+1);vs="o mesmo período do mês passado"}
   else if(k==="mespass"){ini=new Date(hoje.getFullYear(),hoje.getMonth()-1,1);fim=new Date(hoje.getFullYear(),hoje.getMonth(),1);pIni=new Date(hoje.getFullYear(),hoje.getMonth()-2,1);pFim=ini;vs="o mês anterior"}
-  else{const a=ui.vde?new Date(ui.vde+"T00:00"):vSoma(hoje,-29),b=ui.vate?new Date(ui.vate+"T00:00"):hoje;ini=vIni(a<b?a:b);fim=vSoma(vIni(a<b?b:a),1);vs="o período anterior"}
+  else{const a=cde?new Date(cde+"T00:00"):vSoma(hoje,-29),b=cate?new Date(cate+"T00:00"):hoje;ini=vIni(a<b?a:b);fim=vSoma(vIni(a<b?b:a),1);vs="o período anterior"}
   if(!pIni){const n=Math.round((fim-ini)/V_DIA);pFim=ini;pIni=vSoma(ini,-n)}
   return {ini,fim,pIni,pFim,vs,dias:Math.max(1,Math.round((fim-ini)/V_DIA))};
 }
@@ -575,17 +576,54 @@ async function tVendasRede(){
   $("vRel").onclick=()=>{VREDE=null;tVendasRede()};
 }
 
+/* ---------- ASSINATURAS POR PERÍODO (só ADM) ----------
+   Novos assinantes: dia em que assinou pela 1ª vez ("Assinante desde", cartão ou 1º pagamento, o que vier antes).
+   Canceladas: dia em que cancelou, ou dia do vencimento de quem não renovou. Gratuitas: contas criadas (toda conta começa no gratuito). */
+function assinouEm(uid){const pl=PLANOS[uid]||{},c=(ASSIN[uid]||{}).cartao,l=todosPagos(uid).map(p=>p.em);
+  l.push(tMs(pl.manualDesde));if(c&&c.status!=="pending")l.push(tMs(c.desde));
+  const v=l.filter(x=>x>0);return v.length?Math.min(...v):0}
+const criadaEm=l=>tMs(l.criadoEm)||tMs((CONTAS[l.uid]||{}).criadoEm);
+function dadosPeriodo(P){const de=P.ini.getTime(),ate=P.fim.getTime(),no=ms=>ms>=de&&ms<ate,por=(a,b)=>b.ms-a.ms;
+  const mapa=f=>LOJAS.map(l=>({l,ms:f(l)})).filter(x=>no(x.ms)).sort(por);
+  return {novos:mapa(l=>assinouEm(l.uid)),canc:mapa(l=>(cancInfo(l.uid)||{}).tipo?cancInfo(l.uid).em:0),gratis:mapa(criadaEm),
+    excl:EXCL&&EXCL.map(x=>({x,ms:x.em})).filter(x=>no(x.ms)).sort(por),
+    semData:LOJAS.filter(l=>(sit(l.uid).assinante||sit(l.uid).expirou)&&!assinouEm(l.uid)).length}}
+function boxPeriodo(){
+  const k=ui.pper||"30d",P=vPeriodo(k,ui.pde,ui.pate),D=dadosPeriodo(P),ult=vSoma(P.fim,-1),venc=D.canc.filter(x=>cancInfo(x.l.uid).tipo==="vencido").length,virou=D.gratis.filter(x=>assinouEm(x.l.uid)).length;
+  const tile=(id,t,n,sub)=>`<button type="button" class="kpi tq" data-pv="${id}" aria-pressed="${ui.pver===id}"><span>${t}</span><b class="num" id="pk_${id}">${n}</b><small>${sub}</small></button>`;
+  const item=(l,txt,extra="")=>`<li class="cl"><div><b>${esc(l.nome)}</b><small>${esc([l.resp,"/"+l.slug].filter(Boolean).join(" · "))}</small><small>${txt}</small>${extra}</div>
+    <div class="row" style="gap:6px">${l.whats?`<a class="btn btn-ghost btn-sm" href="https://wa.me/${waNum(l.whats)}" target="_blank" rel="noopener">WhatsApp</a>`:""}<button class="btn btn-ghost btn-sm" type="button" data-pas="${esc(l.uid)}" aria-label="Assinatura de ${esc(l.nome)} (período)">Assinatura</button></div></li>`;
+  const listas={novos:()=>D.novos.map(({l,ms})=>item(l,`Assinou em <b>${dataBR(ms)}</b>${sit(l.uid).assinante?` · ${esc(origemTxt(l.uid))}`:" · não é mais assinante"}`)),
+    canc:()=>D.canc.map(({l})=>item(l,"",linhaCanc(l.uid))),
+    gratis:()=>D.gratis.map(({l,ms})=>item(l,`Entrou em <b>${dataBR(ms)}</b> · ${sit(l.uid).assinante?"já virou assinante":assinouEm(l.uid)?"assinou e saiu":"gratuita"}`)),
+    excl:()=>(D.excl||[]).map(({x})=>`<li class="cl"><div><b>${esc(x.nome||"(sem nome)")}</b><small>${esc([x.slug&&"/"+x.slug,x.email].filter(Boolean).join(" · "))}</small><small>Excluída em <b>${dataBR(x.em)}</b></small></div></li>`)};
+  const TIT={novos:"Novos assinantes",canc:"Canceladas ou vencidas",gratis:"Novas gratuitas",excl:"Contas excluídas"},li=ui.pver?listas[ui.pver]():null;
+  return `<div class="box" id="pBox"><h2>Assinaturas por período</h2>
+    <div class="vper" id="pPer" role="group" aria-label="Período das assinaturas">${V_PER.map(([v,l])=>`<button type="button" data-p="${v}" aria-pressed="${k===v}">${l}</button>`).join("")}</div>
+    ${k==="custom"?`<div class="row" style="gap:8px;align-items:end;margin-bottom:8px"><div class="field"><label for="pDe">De</label><input id="pDe" type="date" value="${dkey(P.ini)}"></div><div class="field"><label for="pAte">Até</label><input id="pAte" type="date" value="${dkey(ult)}"></div></div>`:""}
+    <p class="hint" style="margin:0 0 8px" id="pTxt">${P.dias===1?dataBR(P.ini):`${dataBR(P.ini)} a ${dataBR(ult)}`} · toque num número para ver quem são</p>
+    <div class="kpis">${tile("novos",TIT.novos,D.novos.length,"assinaram pela 1ª vez")}${tile("canc","Canceladas",D.canc.length,`${D.canc.length-venc} ${D.canc.length-venc===1?"cancelou":"cancelaram"} · ${venc} ${venc===1?"venceu":"venceram"}`)}${tile("gratis",TIT.gratis,D.gratis.length,`${virou} já ${virou===1?"assinou":"assinaram"}`)}${tile("excl",TIT.excl,D.excl?D.excl.length:"…","apagadas pelo ADM")}</div>
+    ${li?`<div class="kvbox" id="pLista" style="margin-top:10px"><h4>${TIT[ui.pver]} (${li.length})</h4>${li.length?`<ul class="cls">${li.join("")}</ul>`:`<p class="hint" style="margin:4px 0 0">Ninguém neste período.</p>`}</div>`:""}
+    ${D.semData?`<p class="hint" style="margin:8px 0 0" id="pSem">${D.semData} ${D.semData===1?"assinante está sem data de início e não entra":"assinantes estão sem data de início e não entram"} em “Novos assinantes”. Para corrigir: Assinatura → Editar assinatura.</p>`:""}</div>`}
+function ligarPeriodo(){
+  $("pPer").onclick=e=>{const x=e.target.closest("[data-p]");if(!x)return;const A0=vPeriodo(ui.pper||"30d",ui.pde,ui.pate);ui.pper=x.dataset.p;if(ui.pper==="custom"&&!ui.pde){ui.pde=dkey(A0.ini);ui.pate=dkey(vSoma(A0.fim,-1))}tRes()};
+  if($("pDe")){const m=()=>{if(!$("pDe").value||!$("pAte").value)return;ui.pde=$("pDe").value;ui.pate=$("pAte").value;tRes()};$("pDe").onchange=m;$("pAte").onchange=m}
+  $("pBox").querySelectorAll("[data-pv]").forEach(b=>b.onclick=()=>{ui.pver=ui.pver===b.dataset.pv?null:b.dataset.pv;tRes()});
+  $("pBox").querySelectorAll("[data-pas]").forEach(b=>b.onclick=()=>{const lj=LOJAS.find(x=>x.uid===b.dataset.pas);if(lj)verAssinatura(lj)});
+  if(EXCL==null)carregarExcl().then(()=>{if(!$("pBox")||$("pk_excl").textContent!=="…")return;if(ui.pver==="excl")return tRes();$("pk_excl").textContent=dadosPeriodo(vPeriodo(ui.pper||"30d",ui.pde,ui.pate)).excl.length});
+}
+
 /* ---------- REVENDEDORAS ---------- */
 function tRes(){
   const q=norm(ui.q),l=LOJAS.filter(x=>(ui.st==="todas"||(ui.st==="vencido"?vencido(x.uid):ui.st==="foradoar"?sit(x.uid).foraDoAr:ui.st==="pediu"?(cancInfo(x.uid)||{}).tipo==="pediu":ui.st==="cancelado"?["cancelado","vencido"].includes((cancInfo(x.uid)||{}).tipo):ui.st==="manual"?planoDe(x.uid)==="assinante"&&((PLANOS[x.uid]||{}).origem||"manual")==="manual":ui.st==="assinante"||ui.st==="gratuito"?planoDe(x.uid)===ui.st:x.status===ui.st))&&(!q||norm(`${x.nome} ${x.resp} ${x.cidade} ${x.slug}`).includes(q)));
-  $("main").innerHTML=`<div class="box"><div class="row" style="justify-content:space-between"><h2>Revendedoras</h2><button class="btn btn-brand btn-sm" type="button" id="nova">+ Nova</button></div>
+  $("main").innerHTML=`${boxPeriodo()}<div class="box"><div class="row" style="justify-content:space-between"><h2>Revendedoras</h2><button class="btn btn-brand btn-sm" type="button" id="nova">+ Nova</button></div>
     <div class="tools"><label class="sbox"><span class="sr">Buscar</span>${I.search}<input id="rq" type="search" placeholder="Loja, nome ou cidade" value="${esc(ui.q)}"></label>
       <select id="rst" aria-label="Status"><option value="todas">Todas (${LOJAS.length})</option><option value="ativa" ${ui.st==="ativa"?"selected":""}>Ativas</option><option value="pausada" ${ui.st==="pausada"?"selected":""}>Pausadas</option><option value="assinante" ${ui.st==="assinante"?"selected":""}>Assinantes (${LOJAS.filter(x=>planoDe(x.uid)==="assinante").length})</option><option value="manual" ${ui.st==="manual"?"selected":""}>Assinantes manuais (${LOJAS.filter(x=>planoDe(x.uid)==="assinante"&&((PLANOS[x.uid]||{}).origem||"manual")==="manual").length})</option><option value="pediu" ${ui.st==="pediu"?"selected":""}>Pediram cancelamento (${LOJAS.filter(x=>(cancInfo(x.uid)||{}).tipo==="pediu").length})</option><option value="cancelado" ${ui.st==="cancelado"?"selected":""}>Canceladas ou vencidas (${LOJAS.filter(x=>["cancelado","vencido"].includes((cancInfo(x.uid)||{}).tipo)).length})</option><option value="gratuito" ${ui.st==="gratuito"?"selected":""}>Gratuitas (${LOJAS.filter(x=>planoDe(x.uid)==="gratuito").length})</option>${DIAS_GRATIS||LOJAS.some(x=>sit(x.uid).gratisAte)?`<option value="vencido" ${ui.st==="vencido"?"selected":""}>Gratuito encerrado (${LOJAS.filter(x=>vencido(x.uid)).length})</option>`:""}${LOJAS.some(x=>sit(x.uid).foraDoAr)?`<option value="foradoar" ${ui.st==="foradoar"?"selected":""}>Vitrine fora do ar (${LOJAS.filter(x=>sit(x.uid).foraDoAr).length})</option>`:""}</select></div>
     <div class="row" style="align-items:center;gap:10px;margin-top:4px"><button class="btn btn-ghost btn-sm" type="button" id="pzAbre">Planos e cobrança</button><button class="btn btn-ghost btn-sm" type="button" id="fgAbre">Fim do grátis (todas)</button><button class="btn btn-ghost btn-sm" type="button" id="ccAbre">Cancelamentos${LOJAS.some(x=>(cancInfo(x.uid)||{}).tipo==="pediu")?` <span class="cbdg">${LOJAS.filter(x=>(cancInfo(x.uid)||{}).tipo==="pediu").length}</span>`:""}</button>
       <span class="hint">Grátis: ${DIAS_GRATIS?`${DIAS_GRATIS} dias`:"sem prazo"} · Assinatura: ${CFG_PL.valor?`${brl(CFG_PL.valor)}/mês no cartão · ${brl(CFG_PL.valorPix||CFG_PL.valor)} no Pix`:"valor não definido"}${CFG_PL.tolerancia?` · tolerância ${CFG_PL.tolerancia} dias`:""} · vitrine sai do ar ${CFG_PL.carenciaVitrine??5} dias depois</span></div>
     <div class="leads" id="rl">${l.length?l.map(resCard).join(""):`<p class="hint">Nenhuma revendedora encontrada.</p>`}</div>
     <span class="hint">Números dos últimos 30 dias. Pausar tira a loja do ar sem apagar nada.</span></div>`;
-  $("nova").onclick=formNova;
+  $("nova").onclick=formNova;ligarPeriodo();
   $("rq").oninput=e=>{ui.q=e.target.value;const p=e.target.selectionStart;tRes();$("rq").focus();$("rq").setSelectionRange(p,p)};
   $("rst").onchange=e=>{ui.st=e.target.value;tRes()};
   $("pzAbre").onclick=formPlanos;$("fgAbre").onclick=formFimGratisTodas;$("ccAbre").onclick=verCancelamentos;
@@ -621,6 +659,8 @@ function cancInfo(uid){const s=sit(uid),c=(ASSIN[uid]||{}).cartao;
   if(c&&c.status==="cancelled"){const base={em:tMs(c.canceladoEm),por:c.canceladoPor||"",motivo:c.motivo||null,ate:s.pagoAte};
     if(s.assinante&&!s.semVencimento)return {tipo:"pediu",...base};
     if(!s.assinante)return {tipo:"cancelado",...base}}
+  /* assinatura manual que o ADM voltou para gratuito */
+  const pl=PLANOS[uid]||{};if(pl.plano==="gratuito"&&pl.canceladoEm)return {tipo:"cancelado",em:tMs(pl.canceladoEm),por:"adm",motivo:null,ate:null};
   if(s.expirou)return {tipo:"vencido",em:tMs(s.pagoAte),por:"",motivo:null,ate:s.pagoAte};
   return null}
 const motivoTxt=m=>m?[MOTIVO_TXT[m.codigo]||"",m.texto?`“${m.texto}”`:""].filter(Boolean).join(" · "):"";
@@ -632,6 +672,10 @@ function linhaCanc(uid){const k=cancInfo(uid);if(!k)return "";
   const m=motivoTxt(k.motivo);
   return `<div class="canc canc-${k.tipo}">${esc(t)}${m?`<br><span>Motivo: ${esc(m)}</span>`:""}</div>`}
 let EXCL=null;
+async function carregarExcl(){if(EXCL!=null)return;
+  try{const c=await getDocs(query(collection(db,"exclusoes"),orderBy("em","desc"),limit(200)));
+    EXCL=c.docs.map(d=>{const x=d.data();return {nome:String(x.nome||""),slug:String(x.slug||""),email:String(x.email||""),em:tMs(x.em)}})}
+  catch(e){console.error(e);EXCL=[]}}
 async function verCancelamentos(){
   const grupo=t=>LOJAS.filter(x=>(cancInfo(x.uid)||{}).tipo===t||(t==="cancelado"&&(cancInfo(x.uid)||{}).tipo==="vencido")).sort((a,b)=>(cancInfo(b.uid).em||0)-(cancInfo(a.uid).em||0));
   const pediu=grupo("pediu"),canc=grupo("cancelado");
@@ -644,9 +688,7 @@ async function verCancelamentos(){
   </div>`;
   const ligar=()=>$("sheet").querySelectorAll("[data-cas]").forEach(b=>b.onclick=()=>{const lj=LOJAS.find(x=>x.uid===b.dataset.cas);if(lj)verAssinatura(lj)});
   abrir(corpo());ligar();
-  if(EXCL==null){try{const c=await getDocs(query(collection(db,"exclusoes"),orderBy("em","desc"),limit(200)));
-      EXCL=c.docs.map(d=>{const x=d.data();return {nome:String(x.nome||""),slug:String(x.slug||""),email:String(x.email||""),em:tMs(x.em)}})}
-    catch(e){console.error(e);EXCL=[]}
+  if(EXCL==null){await carregarExcl();
     if($("sheet")&&$("sheet").innerText.includes("Contas excluídas")){abrir(corpo());ligar()}}
 }
 /* ---------- excluir a conta de uma revendedora (só ADM, com senha e nome da loja) ---------- */
@@ -675,7 +717,7 @@ function formExcluir(lj){const s=sit(lj.uid),c=(ASSIN[lj.uid]||{}).cartao,cartao
       const r=await fetch("/api/adm/excluir-loja",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+t},body:JSON.stringify({uid:lj.uid,confirma:$("exN").value})});
       const j=await r.json().catch(()=>({}));if(!r.ok)return volta(MSG_EXC[j.erro]||"Não foi possível excluir agora. Nada foi apagado ou a exclusão ficou pela metade; abra a lista de novo e confira.")}
     catch(err){console.error(err);return volta("Sem conexão. Confira a internet e tente de novo.")}
-    LOJAS=LOJAS.filter(x=>x.uid!==lj.uid);delete PLANOS[lj.uid];delete ASSIN[lj.uid];delete CONTAS[lj.uid];
+    EXCL=null;LOJAS=LOJAS.filter(x=>x.uid!==lj.uid);delete PLANOS[lj.uid];delete ASSIN[lj.uid];delete CONTAS[lj.uid];
     fechar();tRes();toast(`Conta de ${lj.nome} excluída`)};
 }
 const normN=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").trim().replace(/\s+/g," ").toLowerCase();
@@ -754,7 +796,7 @@ function formManual(lj,editar){const uid=lj.uid,pl=PLANOS[uid]||{},hoje=Date.now
     let pagoAte=null;if(ate){const d=fimIso($("asD").value);if(!d){E.textContent="Escolha a data de vencimento.";return}
       if(!editar&&d.getTime()<=hoje){E.textContent="O vencimento precisa ser depois de hoje.";return}pagoAte=Timestamp.fromDate(d)}
     $("asOk").disabled=true;
-    const dados={plano:"assinante",origem:"manual",pagoAte,manualForma:forma,manualDesde:Timestamp.fromDate(ini),manualValor:valor||null,mudadoEm:serverTimestamp()};
+    const dados={plano:"assinante",origem:"manual",pagoAte,manualForma:forma,manualDesde:Timestamp.fromDate(ini),manualValor:valor||null,canceladoEm:null,mudadoEm:serverTimestamp()};
     try{await setDoc(doc(db,"planos",uid),dados,{merge:true});
       PLANOS[uid]={...pl,...dados,mudadoEm:Timestamp.now()};
       if(!editar&&$("asP")&&$("asP").checked&&valor){const id=novoId(),p={data:Timestamp.now(),valor,forma,obs:"",criadoEm:serverTimestamp()};
@@ -796,10 +838,10 @@ function formGratuito(lj){const temCartao=cartaoAtivo(lj.uid);
     <span class="hint" id="gfE" role="alert"></span>
     <button class="btn btn-brand" type="button" id="gfOk">${temCartao?"Cancelar cartão e voltar para gratuito":"Voltar para gratuito"}</button></div>`);
   $("gfOk").onclick=async()=>{$("gfOk").disabled=true;
-    try{if(temCartao){await apiPag("cancelar",{uid:lj.uid});ASSIN[lj.uid]={...(ASSIN[lj.uid]||{}),cartao:{...ASSIN[lj.uid].cartao,status:"cancelled"}}}}
+    try{if(temCartao){await apiPag("cancelar",{uid:lj.uid});ASSIN[lj.uid]={...(ASSIN[lj.uid]||{}),cartao:{...ASSIN[lj.uid].cartao,status:"cancelled",canceladoEm:Timestamp.now(),canceladoPor:"adm"}}}}
     catch(err){console.error(err);$("gfE").textContent="Não foi possível cancelar o cartão no Mercado Pago agora. Nada foi mudado.";$("gfOk").disabled=false;return}
-    try{await setDoc(doc(db,"planos",lj.uid),{plano:"gratuito",pagoAte:null,origem:null,mudadoEm:serverTimestamp()},{merge:true});
-      PLANOS[lj.uid]={...(PLANOS[lj.uid]||{}),plano:"gratuito",pagoAte:null,origem:null}}
+    try{await setDoc(doc(db,"planos",lj.uid),{plano:"gratuito",pagoAte:null,origem:null,canceladoEm:serverTimestamp(),mudadoEm:serverTimestamp()},{merge:true});
+      PLANOS[lj.uid]={...(PLANOS[lj.uid]||{}),plano:"gratuito",pagoAte:null,origem:null,canceladoEm:Timestamp.now()}}
     catch(err){console.error(err);$("gfE").textContent="Não foi possível mudar o plano.";$("gfOk").disabled=false;return}
     fechar();tRes();if(await republicarPlano(lj,false))toast(`${lj.nome} voltou para o acesso gratuito (peças próprias saíram da loja)`)};
 }
