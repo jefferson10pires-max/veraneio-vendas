@@ -6,7 +6,7 @@
 | **Homologação** (alias `homologacao`) | `vitrine-homologacao` (Blaze, alerta de R$ 10/mês) | https://vitrine-homologacao.web.app | Testar antes, só com dados fictícios e Mercado Pago de TESTE |
 
 Toda mudança vai **primeiro para a homologação**. Só depois de conferida ela é promovida para a produção.
-Na homologação aparece uma faixa laranja "HOMOLOGAÇÃO" no rodapé de todas as telas.
+Na homologação aparece uma faixa laranja "HOMOLOGAÇÃO" no topo de todas as telas.
 
 | Endereço | Quem usa | O que tem |
 |---|---|---|

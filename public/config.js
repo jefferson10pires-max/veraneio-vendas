@@ -34,8 +34,13 @@
       var d = document.createElement("div");
       d.id = "faixa-homolog";
       d.textContent = "HOMOLOGAÇÃO · ambiente de teste, dados fictícios";
-      d.setAttribute("style", "position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#b45309;color:#fff;font:600 12px/1.2 system-ui,sans-serif;text-align:center;padding:4px 8px;pointer-events:none;opacity:.92");
-      document.body.appendChild(d);
+      d.setAttribute("style", "background:#b45309;color:#fff;font:600 12px/1.2 system-ui,sans-serif;text-align:center;padding:5px 8px");
+      document.body.insertBefore(d, document.body.firstChild);
+      // filete que continua visível ao rolar, sem cobrir menu nem botões
+      var l = document.createElement("div");
+      l.setAttribute("aria-hidden", "true");
+      l.setAttribute("style", "position:fixed;left:0;right:0;top:0;height:4px;z-index:2147483647;background:#b45309;pointer-events:none");
+      document.body.appendChild(l);
     };
     if (document.body) faixa(); else document.addEventListener("DOMContentLoaded", faixa);
   }
