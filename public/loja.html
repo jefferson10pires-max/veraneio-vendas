@@ -283,8 +283,11 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   .brand{max-width:none;height:96px}.brand img{max-height:64px}
   .search{position:absolute;left:50%;top:0;transform:translateX(-50%);width:min(460px,40vw);padding:0;height:96px;display:flex;align-items:center}
   .hdr.scrolled .search{display:flex}
-  .hdr-row{grid-template-columns:auto 1fr auto}
-  .hdr-row .brand{justify-content:flex-start;padding-left:12px}
+  .search button{top:50%;transform:translateY(-50%)}
+  /* a última coluna começa depois da busca (que fica solta no centro): assim o nome ou a logo nunca passam por baixo dela */
+  .hdr-row{grid-template-columns:auto minmax(0,1fr) calc(50% + min(230px,20vw) + 16px)}
+  .hdr-row .brand{justify-content:flex-start;padding-left:12px;min-width:0}
+  .brand .txt{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.25;overflow-wrap:break-word;font-size:clamp(15px,1.75vw,21px)}
   .hdr .wrap{position:relative}
   .bn-slide img{aspect-ratio:auto}
   .bn-def{aspect-ratio:16/5}

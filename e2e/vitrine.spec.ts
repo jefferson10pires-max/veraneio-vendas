@@ -567,3 +567,21 @@ test("CT-V2 'Peças Masculinas' junta as masculinas de todos os tipos", async ({
   await page.locator('#dnav [data-cat="Colares"]').evaluate((b) => (b as HTMLElement).click());
   await expect(page.locator("#grid .card")).toHaveCount(2);
 });
+
+test.describe("CAB cabeçalho no computador", () => {
+  test.use({ hasTouch: false, isMobile: false, viewport: { width: 1280, height: 800 } });
+  for (const largura of [701, 768, 960, 1201, 1366, 1920])
+    test(`CAB-1 nome comprido aparece inteiro e não passa por baixo da busca (${largura}px)`, async ({ page }) => {
+      await page.setViewportSize({ width: largura, height: 800 });
+      await abrir(page, base, { nome: "Loja Assinante (teste)" });
+      const m = await page.evaluate(() => {
+        const t = document.querySelector("#homeLink .txt") as HTMLElement, r = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+        return { fim: t.getBoundingClientRect().right, busca: r("#sForm").left, buscaFim: r("#sForm").right, icones: r("#bagBtn").left, lupa: Math.abs((r("#sForm button").top + r("#sForm button").bottom) - (r("#q").top + r("#q").bottom)) / 2, corta: t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1, lateral: document.documentElement.scrollWidth - innerWidth };
+      });
+      expect(m.fim).toBeLessThanOrEqual(m.busca);
+      expect(m.icones).toBeGreaterThanOrEqual(m.buscaFim);
+      expect(m.corta).toBe(false);
+      expect(m.lupa).toBeLessThanOrEqual(1);
+      expect(m.lateral).toBeLessThanOrEqual(0);
+    });
+});
