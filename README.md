@@ -41,6 +41,10 @@ firebase deploy --project homologacao --only firestore,hosting:vitrine,functions
 
 A homologação não tem o site de redirecionamento: use sempre `hosting:vitrine` nela.
 
+Enquanto o projeto de teste estiver sem faturamento (plano gratuito do Firebase), tire `functions` do comando: a tela de assinatura e a exclusão de conta não funcionam lá, o resto sim.
+
+Dados fictícios (criar ou refazer): `node ferramentas/semear-homologacao.mjs`. As senhas das lojas de teste ficam em `~/homologacao-contas.txt` no Cloud Shell.
+
 ### 3. Conferir
 
 - Abra https://vitrine-homologacao.web.app/adm, /painel e uma loja de teste (`/loja-gratuita`, `/loja-assinante`, `/loja-vencida`).
