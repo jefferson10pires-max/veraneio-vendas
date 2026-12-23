@@ -132,6 +132,11 @@ h1,h2,h3,.outfit{font-family:"Outfit",sans-serif}
 
 /* ── TABLE ── */
 .table-wrap{overflow-x:auto}
+.rec-cell{white-space:nowrap;cursor:default}
+.rec-btn{background:var(--surface2);border:1px solid var(--border2);color:var(--text2);border-radius:8px;padding:.3rem .6rem;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit}
+.rec-btn:hover{border-color:var(--primary);color:var(--text)}
+.rec-btn:disabled{opacity:.5;cursor:wait}
+.rec-undo{background:none;border:none;color:var(--text3);font-size:11px;text-decoration:underline;cursor:pointer;padding:.2rem;font-family:inherit}
 table{width:100%;border-collapse:collapse}
 th{text-align:left;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text3);padding:.55rem .875rem;border-bottom:1px solid var(--border);background:var(--surface2)}
 td{padding:.7rem .875rem;border-bottom:1px solid var(--border);font-size:13px;vertical-align:middle;color:var(--text)}
@@ -711,7 +716,15 @@ tr.row-cancelado td .fw7{text-decoration:line-through}
           <button class="btn btn-white btn-sm crm-seg-btn" onclick="setCrmSeg('atrisk',this)">⚠️ Em Risco</button>
           <button class="btn btn-white btn-sm crm-seg-btn" onclick="setCrmSeg('lost',this)">💤 Perdidos</button>
           <button class="btn btn-white btn-sm crm-seg-btn" onclick="setCrmSeg('new',this)">✨ Novos</button>
-          <div style="margin-left:auto">
+          <div style="margin-left:auto;display:flex;gap:.5rem;flex-wrap:wrap">
+            <select id="cli-rec" onchange="renderClientes()" aria-label="Filtrar por recuperação" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:.45rem .75rem;color:var(--text);font-size:12px;outline:none">
+              <option value="">📨 Recuperação: todos</option>
+              <option value="nao">Ainda não chamados</option>
+              <option value="sim">Já chamados</option>
+              <option value="7">Chamados há 7 dias ou mais</option>
+              <option value="15">Chamados há 15 dias ou mais</option>
+              <option value="30">Chamados há 30 dias ou mais</option>
+            </select>
             <input type="text" id="cli-search" placeholder="🔍 Buscar cliente…" oninput="renderClientes()" style="width:200px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:.45rem .75rem;color:var(--text);font-size:12px;outline:none">
           </div>
         </div>
@@ -738,6 +751,7 @@ tr.row-cancelado td .fw7{text-decoration:line-through}
           <div class="card" id="cli-info-card"></div>
           <div class="card" id="cli-stats-card"></div>
         </div>
+        <div class="card" id="cli-rec-card" style="margin-bottom:1rem"></div>
         <div class="card"><div class="card-title">Histórico de Pedidos</div><div class="table-wrap" id="cli-pedidos-tbl"></div></div>
       </div>
     </div>
@@ -1151,6 +1165,26 @@ const Store = {
     }
   },
 
+  // Tentativa de recuperação: fica gravada na ÚLTIMA compra da cliente (compra nova = zera sozinho)
+  async setRecovery(id, item, remove){
+    const FV=firebase.firestore.FieldValue;
+    const entry={at:new Date().toISOString(),by:(currentUser&&currentUser.name)||"—",action:(remove?"Recuperação desmarcada: ":"Mensagem de recuperação enviada em ")+fmtDate(item.date)};
+    try{
+      await db.collection("sales").doc(id).update({recovery:remove?FV.arrayRemove(item):FV.arrayUnion(item),history:FV.arrayUnion(entry)});
+      const s=Store.findSale(id);
+      if(s){
+        const rest=(s.recovery||[]).filter(r=>r.id!==item.id);
+        s.recovery=remove?rest:rest.concat([item]);
+        if(!(s.history||[]).some(h=>h.at===entry.at&&h.action===entry.action)) s.history=(s.history||[]).concat([entry]);
+      }
+      return true;
+    }catch(e){
+      console.error("setRecovery error:",e);
+      alert("Não foi possível salvar a marcação. Verifique sua conexão.");
+      return false;
+    }
+  },
+
   // Exclusão vai para a lixeira (pode restaurar)
   deleteSale(id){
     return Store.updateSale(id,{deleted:true,deleted_at:new Date().toISOString(),deleted_by:(currentUser&&currentUser.name)||"—"},"Pedido excluído (lixeira)");
@@ -1191,6 +1225,7 @@ function ticketSales(arr){return arr.filter(s=>s.channel!=="adicionados")}
 function ticketOf(arr){const t=ticketSales(arr);return t.length?sumValue(t)/t.length:0}
 function sumValue(arr){return arr.reduce((a,v)=>a+Number(v.value||0),0)}
 function orderLabel(s){return s.num?"#"+String(s.num).padStart(4,"0"):String(s.id||"").slice(-8).toUpperCase()}
+function encKey(k){return encodeURIComponent(k).replace(/'/g,"%27")} // apóstrofo no nome (D'Ávila) quebrava o clique
 function onlyDigits(s){return String(s||"").replace(/\D/g,"")}
 function normName(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim()}
 function normTel(s){let d=onlyDigits(s);if(d.length>11&&d.startsWith("55"))d=d.slice(2);return d.length>=10?d:""}
@@ -2175,7 +2210,7 @@ function clientSuggest(){
   }).sort((a,b)=>b.last.date.localeCompare(a.last.date)).slice(0,6);
   if(!res.length){box.style.display="none";return;}
   box.innerHTML=res.map(c=>{const s=c.last,sd=s.shipping_data||{};
-    return `<div class="suggest-item" onmousedown="pickClient('${encodeURIComponent(c.key)}')"><b>${esc(s.client)}</b> ${sd.tel?`<span style="color:var(--text3)">· ${esc(sd.tel)}</span>`:""}<small>${c.count} pedido(s) · último em ${fmtDate(s.date)}${sd.cidade?" · "+esc(sd.cidade):""}</small></div>`;}).join("");
+    return `<div class="suggest-item" onmousedown="pickClient('${encKey(c.key)}')"><b>${esc(s.client)}</b> ${sd.tel?`<span style="color:var(--text3)">· ${esc(sd.tel)}</span>`:""}<small>${c.count} pedido(s) · último em ${fmtDate(s.date)}${sd.cidade?" · "+esc(sd.cidade):""}</small></div>`;}).join("");
   box.style.display="block";
 }
 function pickClient(encKey){
@@ -3136,6 +3171,11 @@ function buildClientMap(){
     c.recencyDays = Math.floor((now - last) / 86400000);
     c.frequency = c.orders.length;
     c.monetary = c.total;
+    // Recuperação: só valem as tentativas marcadas na última compra
+    c.lastSale = c.orders[c.orders.length-1];
+    c.rec = (c.lastSale.recovery||[]).slice().sort((a,b)=>(a.date+a.at).localeCompare(b.date+b.at));
+    c.recLast = c.rec[c.rec.length-1] || null;
+    c.recDays = c.recLast ? daysSince(c.recLast.date) : null;
   });
 
   // RFM Scoring: score 1-5 each dimension using quintiles
@@ -3194,6 +3234,58 @@ const SEG_META = {
   new:       {label:'Novos Clientes',          icon:'✨', color:'#a855f7',           desc:'Fizeram apenas 1 compra há menos de 30 dias.'},
 };
 
+// ── Recuperação de clientes (marcação manual) ──
+function daysSince(d){ return Math.max(0,Math.round((new Date(today()+'T00:00:00') - new Date(d+'T00:00:00'))/86400000)); }
+function agoLabel(n){ return n===0?'hoje':n===1?'ontem':`há ${n} dias`; }
+function recCellHtml(c){
+  const k=encKey(c.key);
+  const btn=`<button class="rec-btn" onclick="markRecovery('${k}',null,this)" title="Marcar que chamamos hoje">✓ Chamei hoje</button>`;
+  if(!c.recLast) return `<div style="font-size:11px;color:var(--text3);margin-bottom:.25rem">Não chamado</div>${btn}`;
+  const info=`<div style="font-size:12px;font-weight:600;color:var(--text)">${c.recDays===0?'Chamado hoje':'Chamado '+agoLabel(c.recDays)}</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:.25rem">${fmtDate(c.recLast.date)}${c.rec.length>1?` · ${c.rec.length} tentativas`:''}</div>`;
+  return info+(c.recDays===0?`<button class="rec-undo" onclick="undoRecovery('${k}','${esc(c.recLast.id)}',this)">Desfazer</button>`:btn);
+}
+async function markRecovery(k,date,btn){
+  const c=buildClientMap().find(x=>x.key===decodeURIComponent(k)); if(!c) return;
+  const d=date||today();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>today()){alert('Escolha uma data de hoje ou anterior.');return;}
+  if(d<c.lastDate){alert(`A última compra foi em ${fmtDate(c.lastDate)}. A mensagem precisa ser dessa data em diante.`);return;}
+  if(c.rec.some(r=>r.date===d)){alert(`Já tem uma marcação em ${fmtDate(d)}.`);return;}
+  if(btn) btn.disabled=true;
+  const now=new Date().toISOString();
+  const ok=await Store.setRecovery(c.lastSale.id,{id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),date:d,at:now,by:(currentUser&&currentUser.name)||'—'});
+  if(btn) btn.disabled=false;
+  if(ok) rerenderRecovery(c);
+}
+async function undoRecovery(k,recId,btn){
+  const c=buildClientMap().find(x=>x.key===decodeURIComponent(k)); if(!c) return;
+  const item=c.rec.find(r=>r.id===recId); if(!item) return;
+  if(btn) btn.disabled=true;
+  const ok=await Store.setRecovery(c.lastSale.id,item,true);
+  if(btn) btn.disabled=false;
+  if(ok) rerenderRecovery(c);
+}
+function rerenderRecovery(c){
+  if(document.getElementById('cliente-detalhe').style.display==='block'){
+    const n=buildClientMap().find(x=>x.lastSale.id===c.lastSale.id); if(n) renderRecCard(n);
+  } else renderClientes();
+}
+function renderRecCard(c){
+  const k=encKey(c.key);
+  // tentativas feitas antes das compras seguintes (já zeradas)
+  const old=[]; c.orders.slice(0,-1).forEach((o,i)=>(o.recovery||[]).forEach(r=>old.push(Object.assign({back:c.orders[i+1].date},r))));
+  old.sort((a,b)=>b.date.localeCompare(a.date));
+  document.getElementById('cli-rec-card').innerHTML=`
+    <div class="card-title">📨 Recuperação <span>zera quando a cliente compra de novo</span></div>
+    <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin-bottom:.75rem">
+      <div style="flex:1;min-width:200px;font-size:14px;font-weight:600">${c.recLast?`Última tentativa: ${agoLabel(c.recDays)} (${fmtDate(c.recLast.date)})`:'Ainda não chamamos depois da última compra'}</div>
+      <input type="date" id="rec-date" aria-label="Data da mensagem" value="${today()}" min="${c.lastDate}" max="${today()}" style="width:auto;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--r);padding:.4rem .6rem;color:var(--text);color-scheme:dark;font-family:inherit;font-size:12px">
+      <button class="btn btn-primary btn-sm" onclick="markRecovery('${k}',document.getElementById('rec-date').value,this)">Marcar que chamei</button>
+    </div>
+    ${c.rec.slice().reverse().map(r=>`<div class="hist-item" style="align-items:center"><span class="when">${fmtDate(r.date)}</span><span style="flex:1">${esc(r.by)}</span><button class="rec-undo" onclick="undoRecovery('${k}','${esc(r.id)}',this)">Remover</button></div>`).join('')}
+    ${old.length?`<details style="margin-top:.75rem"><summary style="cursor:pointer;font-size:12px;color:var(--text3)">Tentativas anteriores (${old.length})</summary>${old.map(r=>`<div class="hist-item"><span class="when">${fmtDate(r.date)}</span><span>${esc(r.by)} · comprou de novo em ${fmtDate(r.back)}</span></div>`).join('')}</details>`:''}`;
+}
+
 function setCrmSeg(seg, btn){
   crmSeg = seg;
   document.querySelectorAll('.crm-seg-btn').forEach(b => { b.classList.remove('active','btn-primary'); b.classList.add('btn-white'); });
@@ -3240,12 +3332,16 @@ function renderClientes(){
   if(crmSeg !== 'all') filtered = filtered.filter(c => c.segment === crmSeg);
   if(search) filtered = filtered.filter(c => normName(c.name).includes(search) || (c.email||'').toLowerCase().includes(searchRaw.toLowerCase()) ||
     (searchDig.length>=4 && (onlyDigits(c.tel).includes(searchDig) || onlyDigits(c.cpf).includes(searchDig))));
+  const recF = document.getElementById('cli-rec')?.value || '';
+  if(recF==='nao') filtered = filtered.filter(c => !c.recLast);
+  else if(recF==='sim') filtered = filtered.filter(c => c.recLast);
+  else if(recF) filtered = filtered.filter(c => c.recLast && c.recDays >= Number(recF));
   filtered = filtered.sort((a,b) => b.monetary - a.monetary);
 
   // ── Table ──
   const tbl = document.getElementById('clientes-tbl');
   if(!filtered.length){
-    tbl.innerHTML = "<div class='empty-state'><p>Nenhum cliente neste segmento.</p></div>";
+    tbl.innerHTML = "<div class='empty-state'><p>Nenhum cliente com esses filtros.</p></div>";
   } else {
     tbl.innerHTML = `<table>
       <thead><tr>
@@ -3253,6 +3349,7 @@ function renderClientes(){
         <th>Segmento RFM</th>
         <th style="text-align:center">Pedidos</th>
         <th style="text-align:center">Recência</th>
+        <th>Recuperação</th>
         <th style="text-align:center">Score RFM</th>
         <th style="text-align:right">Total Gasto</th>
         <th></th>
@@ -3260,7 +3357,7 @@ function renderClientes(){
       <tbody>${filtered.map(c => {
         const meta = SEG_META[c.segment] || SEG_META.all;
         const rfmBar = `<div style="display:flex;gap:2px;margin-top:3px">${[c.recencyDays_score,c.frequency_score,c.monetary_score].map((s,i)=>`<div title="${['R','F','M'][i]}=${s}" style="height:4px;flex:1;border-radius:2px;background:${s>=4?'var(--green)':s>=3?'var(--primary)':s>=2?'#f59e0b':'var(--red)'}"></div>`).join('')}</div>`;
-        return `<tr onclick="openClienteDetalhe('${encodeURIComponent(c.key)}')">
+        return `<tr onclick="openClienteDetalhe('${encKey(c.key)}')">
           <td>
             <div style="font-weight:600;font-size:13px">${esc(c.name)}</div>
             ${c.cpf?`<div style="font-size:11px;color:var(--text3)">CPF: ${esc(c.cpf)}</div>`:''}
@@ -3274,13 +3371,14 @@ function renderClientes(){
           <td style="text-align:center">
             <span class="badge ${c.recencyDays<=30?'badge-green':c.recencyDays<=40?'badge-amber':c.recencyDays<=90?'badge-amber':'badge-red'}" style="font-size:11px">${c.recencyDays}d</span>
           </td>
+          <td class="rec-cell" onclick="event.stopPropagation()">${recCellHtml(c)}</td>
           <td style="text-align:center">
             <div style="font-family:Outfit,sans-serif;font-weight:700;font-size:14px;color:${c.rfm_score>=12?'var(--green)':c.rfm_score>=9?'var(--primary)':c.rfm_score>=6?'#f59e0b':'var(--red)'}">${c.rfm_score}</div>
             ${rfmBar}
             <div style="font-size:9px;color:var(--text3);margin-top:2px">R${c.recencyDays_score} F${c.frequency_score} M${c.monetary_score}</div>
           </td>
           <td style="text-align:right" class="fw7 text-amber">${fmtBRL(c.monetary)}</td>
-          <td><button class="btn btn-white btn-icon btn-sm" onclick="openClienteDetalhe('${encodeURIComponent(c.key)}');event.stopPropagation()">→</button></td>
+          <td><button class="btn btn-white btn-icon btn-sm" onclick="openClienteDetalhe('${encKey(c.key)}');event.stopPropagation()">→</button></td>
         </tr>`;
       }).join('')}</tbody>
     </table>`;
@@ -3370,6 +3468,8 @@ function openClienteDetalhe(encodedKey){
           <div style="font-size:10px;color:var(--text3);margin-top:2px">${hint}</div>
         </div>`).join('')}
     </div>`;
+
+  renderRecCard(c);
 
   document.getElementById('cli-pedidos-tbl').innerHTML = `
     <table><thead><tr><th>Pedido</th><th>Data</th><th>Canal</th><th>Pagamento</th><th>Status</th><th>Rastreio</th><th style="text-align:right">Total</th><th></th></tr></thead>
