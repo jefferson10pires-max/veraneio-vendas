@@ -73,7 +73,7 @@ Se a mudança não tem function ou regras, publique só o que mudou, por exemplo
 
 ## Primeiro acesso do ADM (uma vez por projeto)
 
-1. Firebase → Authentication → Usuários → **Adicionar usuário**: cadastre o seu e-mail e uma senha (ou use "Esqueci a senha" na tela de login).
+1. Firebase → Authentication → Usuários → **Adicionar usuário**: cadastre o seu e-mail e uma senha (ou use "Esqueci minha senha" na tela do /painel).
 2. Copie o **UID** desse usuário.
 3. Firestore → **Iniciar coleção** `admins` → ID do documento = o UID → campo `nome` = `Jefferson`.
 4. Entre em `/adm`.

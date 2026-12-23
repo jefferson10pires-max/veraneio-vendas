@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 
 const PROJETO = "vitrine-homologacao";
-const ADM_EMAIL = "jefferson123pires@gmail.com"; // o dono cria a senha em /adm → "Esqueci a senha"
+const ADM_EMAIL = "jefferson123pires@gmail.com"; // o dono cria a senha em /painel → "Esqueci minha senha"
 const req = createRequire(new URL("../functions/package.json", import.meta.url));
 const { initializeApp, applicationDefault } = req("firebase-admin/app");
 const { getFirestore, Timestamp, FieldValue } = req("firebase-admin/firestore");
