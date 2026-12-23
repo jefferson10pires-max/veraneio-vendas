@@ -2733,3 +2733,50 @@ test.describe("AP assinaturas por período no ADM", () => {
     await page.goto("/adm"); await page.waitForTimeout(800); await expect(page.locator("#pBox")).toHaveCount(0); await expect(page.locator("#nav")).toHaveCount(0);
   });
 });
+
+/* ---------- preço de custo na peça própria ---------- */
+test.describe("PC preço de custo da peça própria", () => {
+  test("PC-1 cadastra com custo: ela vê custo e lucro; nada disso vai para o que a cliente lê", async ({ page }) => {
+    const erros = await preparar(page, { seed: seed(10) }); await entrar(page); await aba(page, "Peças").click();
+    await page.getByRole("button", { name: "Nova peça" }).click();
+    await page.getByLabel("Nome da peça").fill("Anel Sol"); await page.getByLabel("Preço de venda (R$)").fill("100");
+    await page.getByLabel("Preço de custo (R$)").fill("37,41"); await expect(page.locator("#npKl")).toHaveText(/Lucro R\$\s62,59 \(63%\) por peça/);
+    await page.locator("#prm").fill("70"); await expect(page.locator("#npKl")).toHaveText(/Prejuízo R\$\s7,41/); await page.locator("#prm").fill("20"); await expect(page.locator("#npKl")).toHaveText(/Lucro R\$\s42,59/);
+    await page.getByRole("button", { name: "Cadastrar peça" }).click(); await expect(page.locator("#plist")).toContainText(/Custo R\$\s37,41 · Lucro R\$\s42,59/);
+    await publicar(page);
+    const d = await db(page), k = Object.keys(d).find((x) => x.startsWith("lojas/u1/proprios/"))!; expect(d[k].custo).toBe(37.41);
+    const publico = Object.keys(d).filter((x) => x !== k && !x.startsWith("rascunhos/"));
+    for (const x of publico) expect(JSON.stringify(d[x]), x).not.toMatch(/37[.,]41|"custo"/);
+    await page.goto("/kailane-joias"); await page.locator("#grid").getByText("Anel Sol").first().waitFor(); expect(await page.content()).not.toMatch(/37[.,]41/);
+    expect(erros).toEqual([]);
+  });
+  test("PC-2 editar: custo volta preenchido, pode apagar; texto inválido avisa; peça antiga sem custo salva normal", async ({ page }) => {
+    await preparar(page, { seed: seed(10, { "lojas/u1/proprios/rA": { nome: "Anel Meu", cat: "Anéis", preco: 50, custo: 1234.5 }, "lojas/u1/proprios/rB": { nome: "Brinco Antigo", cat: "Brincos", preco: 40 } }) });
+    await entrar(page); await aba(page, "Peças").click();
+    await page.getByRole("button", { name: "Editar Anel Meu" }).click(); await expect(page.locator("#npK")).toHaveValue("1234,50");
+    await page.locator("#npK").fill("abc"); await page.locator("#npOk").click(); await expect(page.locator("#npErr")).toContainText("preço de custo");
+    await page.locator("#npK").fill(""); await page.locator("#npOk").click(); await expect(page.locator("#npF")).toHaveCount(0);
+    expect((await db(page))["lojas/u1/proprios/rA"].custo).toBeNull();
+    await page.getByRole("button", { name: "Editar Brinco Antigo" }).click(); await expect(page.locator("#npK")).toHaveValue(""); await page.locator("#npOk").click(); await expect(page.locator("#npF")).toHaveCount(0);
+    expect((await db(page))["lojas/u1/proprios/rB"].preco).toBe(40);
+  });
+  test("PC-4 no celular o nome da peça tem espaço (botões ficam embaixo) e nada passa da tela", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await preparar(page, { seed: seed(10, { "lojas/u1/proprios/rA": { nome: "Anel Coração Cristal Regulagem A155", cat: "Anéis", preco: 100, custo: 37.4 } }) }); await entrar(page); await aba(page, "Peças").click();
+    const l = page.locator("#plist .pr").first(), nm = (await l.locator(".nm").boundingBox())!, bt = (await l.locator(".pacts").boundingBox())!;
+    expect(nm.width).toBeGreaterThan(200); expect(bt.y).toBeGreaterThanOrEqual(nm.y + nm.height - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+  test("PC-5 no computador o nome e o preço das peças aparecem em Peças e em Preços", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await preparar(page, { seed: seed(10) }); await entrar(page);
+    await page.locator("#nav .nd").getByRole("button", { name: "Minhas peças" }).click(); await expect(page.locator("#plist .pr .nm").first()).toBeVisible(); await expect(page.locator("#plist .pr .nm small").first()).toBeVisible();
+    await page.locator("#nav .nd").getByRole("button", { name: "Preços" }).click(); await expect(page.locator("#main .pr .nm").first()).toBeVisible();
+    await expect(page.locator("#nav .nm")).toBeHidden();
+  });
+  test("PC-3 Análises soma o lucro da peça própria que tem custo", async ({ page }) => {
+    const v = (id: string, preco: number) => ({ data: { __ts: Date.now() - 1000 }, itens: [{ id, nome: "x", q: 2, preco }], total: preco * 2, subtotal: preco * 2, desconto: 0, pagamento: "pix", origem: "whatsapp", etapa: "pago" });
+    await preparar(page, { seed: seed(10, { "lojas/u1/proprios/rA": { nome: "Anel Meu", cat: "Anéis", preco: 50, custo: 20 }, "lojas/u1/proprios/rB": { nome: "Sem Custo", cat: "Anéis", preco: 50 }, "lojas/u1/vendas/V1": v("rA", 50), "lojas/u1/vendas/V2": v("rB", 50) }) });
+    await entrar(page); await aba(page, "Análises").click(); await expect(page.locator("#kFat")).toHaveText(/200,00/); await expect(page.locator("#kLuc")).toHaveText(/60,00/);
+  });
+});

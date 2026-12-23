@@ -43,7 +43,7 @@ a{color:inherit}
 .layout{max-width:1100px;margin:0 auto}
 .main{padding-block:18px calc(96px + var(--safe-b));display:flex;flex-direction:column;gap:16px;min-width:0}
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--surface);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-bottom:var(--safe-b)}
-.nm{display:contents}.nd{display:none}
+.nav .nm{display:contents}.nav .nd{display:none}
 .nav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 8px;font-size:11px;min-width:0;color:var(--muted);cursor:pointer;position:relative}
 .nav button .ico{width:22px;height:22px}
 .nav button[aria-current="true"]{color:var(--brand);font-weight:600}
@@ -169,7 +169,7 @@ a{color:inherit}
 .pr .vals .profit b{color:var(--ok)}
 .sws{grid-column:2/-1;display:flex;gap:8px;flex-wrap:wrap}
 .pr.off .th,.pr.off .nm{opacity:.45}.pr.bloq [data-bloq]{color:var(--muted)}
-.pr .pacts{display:flex;gap:6px}
+.pr .pacts{display:flex;gap:6px}@media (max-width:640px){.pr:has(>.pacts) .nm,.pr:has(>.pacts) .pacts{grid-column:2/-1}.pr:has(>.pacts) .th{grid-row:span 3;align-self:start}.pr .pacts{flex-wrap:wrap}}
 .nm .orig,.items .orig{display:block;font-size:11.5px;color:var(--muted)}.items .orig{display:inline}
 .arte-prev{display:grid;place-items:center;background:var(--bg);border-radius:12px;padding:10px}
 .arte-prev canvas{max-width:100%;max-height:58vh;width:auto;height:auto;border-radius:6px;box-shadow:0 2px 10px rgb(0 0 0 / .12);background:#fff}
@@ -282,7 +282,7 @@ body.lock{overflow:hidden}
   .layout{display:grid;grid-template-columns:262px minmax(0,1fr);gap:24px;padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
   .main{padding:24px 0 60px}
   .nav{position:sticky;top:82px;display:flex;flex-direction:column;gap:4px;background:none;border:0;padding:24px 0 0;align-self:start}
-  .nm{display:none}.nd{display:flex;flex-direction:column;gap:2px}
+  .nav .nm{display:none}.nav .nd{display:flex;flex-direction:column;gap:2px}
   .nav button{flex-direction:row;gap:10px;font-size:15px;padding:9px 12px;border-radius:10px;justify-content:flex-start;width:100%}
   .ng{display:flex;flex-direction:column;gap:1px;margin-top:6px}.ngh{display:flex;align-items:center;gap:10px;padding:8px 12px 4px;font-size:15px;color:var(--ink);font-weight:600}.ngh .ico{width:22px;height:22px;color:var(--muted)}
   .nav button.ns{padding:7px 10px 7px 42px;font-size:14px;text-align:left;white-space:nowrap}.nav button.ns>span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -709,9 +709,11 @@ function limparVenda(v){
 }
 const msDe=t=>{const d=toDate(t);return d&&!isNaN(d)?d.getTime():0};
 const leadVendido=l=>l.status!=="abandonado"&&contaVenda(etapaLead(l));
+/* custo de uma peça: atacado da Veraneio ou o custo que ela anotou na peça própria (fica só em lojas/{uid}/proprios, nunca no catálogo da loja) */
+const custoDe=id=>{const p=(CAT&&CAT[id])||null,m=p?null:(PROPRIOS||[]).find(x=>x.id===id),c=Number(p?p.preco:m&&m.custo);return c>0?c:0};
 /* lista única de vendas: {ms, total, itens, origem, custo, lucroOk} */
 function vendasEntre(a,b){
-  const out=[],custo=it=>{let c=0,ok=true;for(const i of it){const p=CAT&&CAT[i.id];if(p&&Number(p.preco)>0)c+=Number(p.preco)*i.q;else ok=false}return {c,ok}};
+  const out=[],custo=it=>{let c=0,ok=true;for(const i of it){const k=custoDe(i.id);if(k)c+=k*i.q;else ok=false}return {c,ok}};
   for(const l of VEND.leads){const ms=msDe(l.ts);if(ms<a||ms>=b||!leadVendido(l))continue;const k=custo(l.itens);out.push({ms,total:l.total,itens:l.itens,origem:"loja",custo:k.c,lucroOk:k.ok,lead:l})}
   for(const v of VEND.manuais){const ms=msDe(v.data);if(ms<a||ms>=b||!contaVenda(etapaVenda(v)))continue;
     /* desconto entra proporcional no valor de cada peça */
@@ -721,8 +723,8 @@ function vendasEntre(a,b){
 }
 function resumo(a,b){
   const vs=vendasEntre(a,b),fat=vs.reduce((s,v)=>s+v.total,0);
-  /* lucro: só nas peças da Veraneio (com preço de atacado conhecido) */
-  let lucro=0,base=0;for(const v of vs)for(const i of v.itens){const p=CAT&&CAT[i.id];if(p&&Number(p.preco)>0){lucro+=i.preco*i.q-Number(p.preco)*i.q;base+=i.preco*i.q}}
+  /* lucro: só nas peças com custo conhecido (Veraneio pelo atacado; próprias pelo custo anotado) */
+  let lucro=0,base=0;for(const v of vs)for(const i of v.itens){const k=custoDe(i.id);if(k){lucro+=i.preco*i.q-k*i.q;base+=i.preco*i.q}}
   let visitas=0;for(let t=a;t<b;t+=DIA_MS){const x=Number((VEND.dias[ymdIn(new Date(t))]||{}).visitas);if(Number.isFinite(x)&&x>0&&x<1e6)visitas+=x}
   const leadsP=VEND.leads.filter(l=>{const ms=msDe(l.ts);return ms>=a&&ms<b});
   const pedidos=leadsP.filter(l=>l.status!=="abandonado").length,vendLoja=vs.filter(v=>v.origem==="loja").length;
@@ -772,7 +774,7 @@ async function tVendas(){
       <div class="kpi"><span>Faturamento</span><b class="num" id="kFat">${brl(R.fat)}</b>${compara(R.fat,A.fat,P)}${sFat}</div>
       <div class="kpi"><span>Vendas</span><b class="num" id="kN">${R.n}</b>${compara(R.n,A.n,P)}${sN}</div>
       <div class="kpi"><span>Ticket médio</span><b class="num">${brl(R.ticket)}</b>${compara(R.ticket,A.ticket,P)}${sTk}</div>
-      <div class="kpi"><span>Lucro estimado</span><b class="num" id="kLuc">${brl(R.lucro)}</b>${compara(R.lucro,A.lucro,P)}<small class="cmp">nas peças da Veraneio</small></div>
+      <div class="kpi"><span>Lucro estimado</span><b class="num" id="kLuc">${brl(R.lucro)}</b>${compara(R.lucro,A.lucro,P)}<small class="cmp">peças da Veraneio e suas peças com custo</small></div>
       <div class="kpi"><span>Visitas</span><b class="num">${R.visitas}</b>${compara(R.visitas,A.visitas,P)}${sVis}</div>
       <div class="kpi"><span>Conversão</span><b class="num">${String(conv).replace(".",",")}%</b><small class="cmp">${R.visitas} visitas → ${R.pedidos} pedidos → ${R.vendLoja} vendas</small></div>
     </div></div>
@@ -1147,6 +1149,8 @@ function ligarPromo(base,piso){const ver=()=>{const b=base(),v=C.comPromo(b,$("p
   $("prmTxt").innerHTML=n&&!(n>=1&&n<=90)?"Use de 1 a 90%.":v.de?`Na loja: <s>${brl(v.de)}</s> <b>${brl(v.preco)}</b>${piso&&v.preco<=piso+0.004?" (não fica abaixo do atacado)":""}`:"Sem desconto: o preço aparece normal."};
   $("prm").oninput=ver;ver();return ver}
 const lerPromo=(id)=>{const n=C.pctPromo($("prm").value);PR.promos=PR.promos||{};if(n)PR.promos[id]=n;else delete PR.promos[id]}
+/* lucro por unidade de uma peça própria, já com o desconto */
+const lucroTxt=(preco,custo)=>{const l=Math.round((preco-custo)*100)/100;return l>=0?`Lucro ${brl(l)}${preco>0?` (${Math.round(l/preco*100)}%)`:""}`:`Prejuízo ${brl(-l)}`};
 /* nome que a cliente vê: a revendedora pode renomear as peças da Veraneio (PR.nomes) */
 const nomeLoja=p=>p.proprio?p.nome:(PR.nomes&&PR.nomes[p.id])||p.nome;
 const renomeada=p=>!p.proprio&&!!(PR.nomes&&PR.nomes[p.id]);
@@ -1274,7 +1278,7 @@ function pecas(){
     <div class="pacts"><button class="btn btn-ghost btn-sm" type="button" data-bloq="${esc(p.id)}" aria-label="Bloqueada: ${esc(nm)}">${I.lock}Bloqueada</button></div></div>`;
     return `<div class="pr ${o?"off":""}">
     <div class="th" ${fp?`data-fid="${esc(p.id)}"`:""}>${!fp&&p.fotos&&p.fotos[0]?`<img src="${esc(mini(p.fotos[0]))}" alt="" loading="lazy" decoding="async">`:""}</div>
-    <div class="nm">${esc(nm)}<small>${p.proprio?"Sua peça · ":""}${esc(p.cat||"")} · ${precoTxt(p)}${fp&&!p.proprio?" · sua foto":""}</small>${renomeada(p)?`<small class="orig">Veraneio: ${esc(p.nome)}</small>`:""}${p.fora?`<small class="orig">Saiu do catálogo Veraneio. Fica na sua loja enquanto estiver como pronta entrega.</small>`:""}</div>
+    <div class="nm">${esc(nm)}<small>${p.proprio?"Sua peça · ":""}${esc(p.cat||"")} · ${precoTxt(p)}${fp&&!p.proprio?" · sua foto":""}</small>${p.proprio&&Number(p.custo)>0?`<small class="orig">Custo ${brl(Number(p.custo))} · ${lucroTxt(precoVenda(p).preco,Number(p.custo))}</small>`:""}${renomeada(p)?`<small class="orig">Veraneio: ${esc(p.nome)}</small>`:""}${p.fora?`<small class="orig">Saiu do catálogo Veraneio. Fica na sua loja enquanto estiver como pronta entrega.</small>`:""}</div>
     <div class="pacts">${p.proprio?`<button class="btn btn-ghost btn-sm" type="button" data-edit="${esc(p.id)}" aria-label="Editar ${esc(nm)}">${I.edit}Editar</button>`
       :`<button class="btn btn-ghost btn-sm" type="button" data-foto="${esc(p.id)}" aria-label="Editar peça: ${esc(nm)}">${I.edit}Editar</button>`}<button class="btn btn-ghost btn-sm" type="button" data-arte="${esc(p.id)}" aria-label="Gerar arte: ${esc(nm)}">${I.arte}Arte</button><button class="btn btn-ghost btn-sm" type="button" data-link="${esc(p.id)}" aria-label="Link da peça: ${esc(nm)}">${I.share}Link</button></div>
     <div class="sws">${usaPE()?`<label class="pe"><input type="checkbox" role="switch" data-pe="${esc(p.id)}" ${pe.has(p.id)&&!(usaSite()&&oc.has(p.id))?"checked":""} ${usaSite()&&oc.has(p.id)?"disabled":""} aria-label="Pronta entrega: ${esc(nm)}">Pronta entrega</label>`:""}
@@ -1507,6 +1511,8 @@ async function formPropria(id){
     <div class="field"><label for="npN">Nome da peça</label><input id="npN" value="${esc(p.nome)}" maxlength="80" placeholder="Ex.: Brinco argola prata"></div>
     <div class="two"><div class="field"><label for="npC">Categoria</label><input id="npC" list="npCats" value="${esc(p.cat)}" placeholder="Ex.: Brincos"><datalist id="npCats">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist></div>
       <div class="field"><label for="npP">Preço de venda (R$)</label><input id="npP" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${p.preco?esc(String(p.preco).replace(".",",")):""}"></div></div>
+    <div class="field"><label for="npK">Preço de custo (R$) — opcional</label><input id="npK" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${reaisTxt(Number(p.custo)||0)}" style="max-width:160px" aria-describedby="npKt npKl">
+      <span class="hint" id="npKt">Só você vê. Não aparece na loja para a cliente.</span><span class="hint" id="npKl" aria-live="polite" style="font-weight:600"></span></div>
     ${campoPromo(p.id||"_novo")}
     <div class="field"><label for="npD">Descrição (opcional)</label><textarea id="npD" rows="3" maxlength="220">${esc(p.desc||"")}</textarea></div>
     ${campoVar(null,p.var,false)}
@@ -1516,14 +1522,19 @@ async function formPropria(id){
     <div class="row"><button class="btn btn-brand" type="submit" id="npOk">${novo?"Cadastrar peça":"Salvar"}</button>${novo?"":`<button class="btn btn-ghost" type="button" id="npDel">Excluir peça</button>`}</div></form>`);
   const re=()=>{$("npG").innerHTML=gradeFotos(fotos)};re();ligarGrade($("npG"),fotos,re);
   $("npIn").onchange=async e=>{await lerArquivos(e.target,fotos,$("npMsg"));re()};
-  {const ver=ligarPromo(()=>lerReais($("npP").value)||0,0);$("npP").addEventListener("input",ver)}
+  {const ver=ligarPromo(()=>lerReais($("npP").value)||0,0);$("npP").addEventListener("input",ver);
+    const luc=()=>{const c=lerReais($("npK").value)||0,v=C.comPromo(lerReais($("npP").value)||0,$("prm").value,0).preco,E=$("npKl");
+      E.textContent=c>0&&v>0?lucroTxt(v,c)+" por peça":"";E.style.color=c>v?"var(--danger)":""};
+    ["npP","npK","prm"].forEach(i=>$(i).addEventListener("input",luc));luc()}
   const lerJ=ligarJuntos(p.id);
   $("npF").onsubmit=async e=>{e.preventDefault();
     const nome=$("npN").value.trim(),preco=lerReais($("npP").value);
     if(nome.length<2){$("npErr").textContent="Escreva o nome da peça.";$("npN").focus();return}
     if(!(preco>0)){$("npErr").textContent="Coloque o preço de venda.";$("npP").focus();return}
+    const kt=$("npK").value.trim(),custo=lerReais(kt)||0;
+    if(kt&&!(custo>0)&&!/^[0.,\s]+$/.test(kt)){$("npErr").textContent="Confira o preço de custo (ou deixe em branco).";$("npK").focus();return}
     const b=$("npOk");b.disabled=true;$("npErr").textContent="";
-    try{const v=Date.now(),dados={nome,cat:$("npC").value.trim()||"Outras",preco,desc:$("npD").value.trim(),var:lerVar(),
+    try{const v=Date.now(),dados={nome,cat:$("npC").value.trim()||"Outras",preco,custo:custo>0?custo:null,desc:$("npD").value.trim(),var:lerVar(),
         novo:novo?true:!!p.novo,fotosN:fotos.length,fotosV:fotos.length?v:null,atualizadoEm:serverTimestamp(),...(novo?{criadoEm:serverTimestamp()}:{})};
       if(fotos.length)await setDoc(doc(db,"lojas",U.uid,"fotos",p.id+"~"+v),{fotos,v});
       await setDoc(doc(db,"lojas",U.uid,"proprios",p.id),dados,{merge:true});
