@@ -31,6 +31,19 @@ a{color:inherit}
 
 .pubbar{position:sticky;top:58px;z-index:9;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:10px;padding-bottom:10px;background:color-mix(in srgb,var(--brand) 10%,var(--surface));border-bottom:1px solid var(--line);font-size:14px}
 .pubbar[hidden]{display:none}
+#pubBtn{min-height:44px;min-width:178px}
+#pubBtn.indo:disabled{opacity:.85}
+#pubBtn.ok:disabled{opacity:1;background:#1d6b3f;color:#fff}
+#pubBtn.indo::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent}
+@media (prefers-reduced-motion:no-preference){
+  #pubBtn.indo::before{animation:gira .7s linear infinite}
+  #pubBtn.ok{animation:pulsa .32s ease-out}
+  .btn{transition:transform .12s ease-out,background-color .15s}.btn:active:not(:disabled){transform:scale(.96)}
+  .folha{animation:some .2s ease-out}
+  @keyframes gira{to{transform:rotate(1turn)}}
+  @keyframes pulsa{45%{transform:scale(1.08)}}
+  @keyframes some{from{background-color:transparent}}
+}
 .top{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;min-height:58px}
 .top .who{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
 .top b{font-family:var(--display);font-size:21px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:1.1}
@@ -562,12 +575,16 @@ function seloPlano(){if(PLANO==="assinante")return `<span class="plano assinante
   if(PLANO_RESTA===null)return `<span class="plano gratuito" aria-label="Seu acesso ao app">Acesso gratuito</span>`;
   if(PLANO_RESTA<=0)return `<span class="plano vencido" aria-label="Seu acesso ao app">Período gratuito encerrado</span>`;
   return `<span class="plano gratuito" aria-label="Seu acesso ao app">${S.gratisAte?`Grátis até ${new Date(S.gratisAte).toLocaleDateString("pt-BR")} · `:"Acesso gratuito · "}${PLANO_RESTA===1?"falta 1 dia":`faltam ${PLANO_RESTA} dias`}</span>`}
-let RAS={loja:false,precos:false,banners:false,mudou:false},filaRas=Promise.resolve(),pubAndando=false;
+let RAS={loja:false,precos:false,banners:false,mudou:false},filaRas=Promise.resolve(),pubAndando=false,pubOk=0;
 const rasRef=n=>doc(db,"rascunhos",U.uid,"docs",n);
 const temRascunho=()=>RAS.loja||RAS.precos||RAS.banners||RAS.mudou;
-function pubBar(){const b=$("pubbar");if(!b)return;b.hidden=VENC()||(!temRascunho()&&!pubAndando);
-  $("pubBtn").disabled=pubAndando;$("pubBtn").textContent=pubAndando?"Publicando…":"Publicar atualização";
-  $("pubTxt").textContent=pubAndando?"Atualizando a sua loja…":"Você tem mudanças que ainda não estão na loja."}
+/* o botão conta o que está acontecendo: Publicar atualização → Publicando… → Publicado ✓ (some sozinho).
+   Se ela já mexeu em outra coisa, volta direto para "Publicar atualização". */
+function pubBar(){const b=$("pubbar");if(!b)return;const ok=!!pubOk&&!pubAndando&&!temRascunho(),p=$("pubBtn");b.hidden=VENC()||(!temRascunho()&&!pubAndando&&!ok);
+  p.disabled=pubAndando||ok;p.classList.toggle("indo",pubAndando);p.classList.toggle("ok",ok);
+  p.textContent=pubAndando?"Publicando…":ok?"Publicado ✓":"Publicar atualização";
+  $("pubTxt").textContent=pubAndando?"Atualizando a sua loja…":ok?"Sua loja está atualizada.":"Você tem mudanças que ainda não estão na loja."}
+function mostrarPublicado(){clearTimeout(pubOk);pubOk=setTimeout(()=>{pubOk=0;pubBar()},1800)}
 /* versão de cada rascunho: se mudou durante a publicação, o rascunho novo fica guardado para publicar depois */
 const VR={loja:0,precos:0,banners:0,mudou:0};
 function rascunho(nome,dados,merge){if(nome!=="precos")VR[nome]++;RAS[nome]=true;pubBar();
@@ -578,7 +595,7 @@ let pend={};
 function salvarCampo(k,v){pend[k]=v;L[k]=v;VR.loja++;RAS.loja=true;pubBar();clearTimeout(saveT.c);saveT.c=setTimeout(()=>{const c=pend;pend={};rascunho("loja",c,true).then(flash)},700)}
 const CAMPOS_LOJA=["nome","cor","logo","frase","sobre","aviso","frete","freteRegra","parcelas","insta","whats","barra","rodape","modo","destaques"];
 async function publicarAtualizacao(){
-  if(pubAndando)return;pubAndando=true;pubBar();
+  if(pubAndando)return;clearTimeout(pubOk);pubOk=0;pubAndando=true;pubBar();
   try{
     clearTimeout(saveT.c);if(Object.keys(pend).length){const c=pend;pend={};rascunho("loja",c,true)}
     if(saveT.p){clearTimeout(saveT.p);saveT.p=null;await gravarPrecosRascunho()}
@@ -592,7 +609,7 @@ async function publicarAtualizacao(){
     await limparFotosVelhas(P0.fotos,M0);
     filaRas=filaRas.then(()=>Promise.all(Object.keys(VR).map(async n=>{if(!tem[n]||VR[n]!==v0[n])return;
       await deleteDoc(rasRef(n)).catch(()=>{});if(VR[n]===v0[n])RAS[n]=false})));await filaRas;
-    toast("Loja atualizada! As clientes já veem as mudanças.")}
+    mostrarPublicado();toast("Loja atualizada! As clientes já veem as mudanças.")}
   catch(e){console.error(e);toast("Não foi possível publicar. Confira a internet e tente de novo.")}
   finally{pubAndando=false;pubBar()}}
 /* fotos próprias ficam numa versão nova a cada troca; depois de publicar, apaga as versões que a loja não usa mais */

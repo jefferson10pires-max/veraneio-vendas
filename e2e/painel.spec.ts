@@ -2780,3 +2780,15 @@ test.describe("PC preço de custo da peça própria", () => {
     await entrar(page); await aba(page, "Análises").click(); await expect(page.locator("#kFat")).toHaveText(/200,00/); await expect(page.locator("#kLuc")).toHaveText(/60,00/);
   });
 });
+
+test("PUB-1 o botão mostra Publicando…, depois Publicado ✓ e some; nova mudança traz de volta", async ({ page }) => {
+  await preparar(page, { seed: seed(20), delay: { "catalogos/u1": 800 } }); await entrar(page);
+  await aba(page, "Dados da loja").click(); await page.locator("#fAv").fill("aviso um"); await page.waitForTimeout(900);
+  const b = page.locator("#pubBtn"); await b.click();
+  await expect(b).toHaveText("Publicando…"); await expect(b).toBeDisabled();
+  await expect(b).toHaveText("Publicado ✓", { timeout: 10000 }); await expect(b).toBeDisabled();
+  await page.locator("#fAv").fill("aviso dois");
+  await expect(b).toHaveText("Publicar atualização"); await expect(b).toBeEnabled(); await page.waitForTimeout(2200);
+  await expect(b).toBeVisible(); await b.click();
+  await expect(b).toHaveText("Publicado ✓", { timeout: 10000 }); await expect(page.locator("#pubbar")).toBeHidden({ timeout: 4000 });
+});

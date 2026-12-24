@@ -585,3 +585,51 @@ test.describe("CAB cabeçalho no computador", () => {
       expect(m.lateral).toBeLessThanOrEqual(0);
     });
 });
+
+test.describe("MOV movimento da loja", () => {
+  test("MOV-1 a ficha cresce a partir da foto tocada e termina no lugar certo", async ({ page }) => {
+    const erros = await abrir(page);
+    const c = card(page, "Brinco Gota Cristal"); await c.scrollIntoViewIfNeeded();
+    const m = await page.evaluate(() => {
+      const b = [...document.querySelectorAll(".card")].find((x) => x.textContent!.includes("Brinco Gota Cristal"))!, f = b.querySelector(".img")!.getBoundingClientRect();
+      (b.querySelector("[data-open]") as HTMLElement).click();
+      const a = document.getElementById("pSheet")!.getAnimations().find((x) => !(x instanceof CSSAnimation))!; a.pause(); a.currentTime = 0;
+      const g = document.getElementById("gal")!.getBoundingClientRect(); const ini = [g.left - f.left, g.top - f.top, g.width - f.width]; a.finish();
+      const s = document.getElementById("pSheet")!.getBoundingClientRect();
+      return { ini, fim: [s.left, s.top, s.width - innerWidth], dur: a.effect!.getTiming().duration as number };
+    });
+    for (const v of [...m.ini, ...m.fim]) expect(Math.abs(v)).toBeLessThanOrEqual(1.5);
+    expect(m.dur).toBeLessThan(400);
+    expect(erros).toEqual([]);
+  });
+  test("MOV-2 adicionar pelo card mostra o ✓, atualiza o carrinho e volta ao normal", async ({ page }) => {
+    await abrir(page);
+    const b = card(page, "Brinco Gota Cristal").locator(".buybtn"); await b.click();
+    await expect(b).toHaveClass(/done/); await expect(b.locator(".ok")).toHaveCSS("opacity", "1");
+    await expect(page.locator("#badge")).toHaveText("1"); await expect(page.locator("#toast")).toContainText("Produto adicionado");
+    await expect(b).not.toHaveClass(/done/); await expect(b.locator(".ok")).toHaveCSS("opacity", "0");
+  });
+  test("MOV-3 quem pede menos movimento não vê animação e tudo funciona", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" }); const erros = await abrir(page);
+    await card(page, "Brinco Gota Cristal").locator(".name").click();
+    expect(await page.evaluate(() => document.getElementById("pSheet")!.getAnimations().length)).toBe(0);
+    await page.getByRole("button", { name: "Adicionar ao carrinho", exact: true }).click();
+    expect(await page.evaluate(() => document.getElementById("toast")!.getAnimations().length)).toBe(0);
+    await expect(page.locator("#badge")).toHaveText("1"); expect(erros).toEqual([]);
+  });
+  test("MOV-4 botões da compra têm pelo menos 44 px", async ({ page }) => {
+    await abrir(page); await card(page, "Brinco Gota Cristal").locator(".buybtn").click(); await page.locator("#toastBtn").click();
+    const pequenos = await page.evaluate(() => [...document.querySelectorAll("#cSheet button,#cSheet a,#cSheet input,.hdr button,.tools button,.tools select,.buybtn")].map((e) => ({ t: e.getAttribute("aria-label") || e.textContent, r: e.getBoundingClientRect() })).filter((x) => x.r.width && x.r.height < 43.5).map((x) => `${x.t} ${x.r.height}`));
+    expect(pequenos).toEqual([]);
+  });
+});
+
+test.describe("FIC ficha no computador", () => {
+  test.use({ hasTouch: false, isMobile: false, viewport: { width: 1280, height: 800 } });
+  test("FIC-1 nome e preço ficam ao lado da foto, não embaixo", async ({ page }) => {
+    await abrir(page); await card(page, "Brinco Gota Cristal").locator(".name").click(); await page.waitForTimeout(400);
+    const g = (await page.locator("#gal").boundingBox())!, t = (await page.locator("#pTitle").boundingBox())!, d = (await page.locator("#dlFoto").boundingBox())!;
+    expect(t.x).toBeGreaterThanOrEqual(g.x + g.width - 1); expect(t.y).toBeLessThan(g.y + g.height / 2);
+    expect(d.y).toBeGreaterThanOrEqual(g.y + g.height - 1); expect(d.x).toBeLessThan(g.x + g.width);
+  });
+});
