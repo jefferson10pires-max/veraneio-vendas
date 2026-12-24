@@ -45,6 +45,8 @@ Enquanto o projeto de teste estiver sem faturamento (plano gratuito do Firebase)
 
 Dados fictícios (criar ou refazer): `node ferramentas/semear-homologacao.mjs`. As senhas das lojas de teste ficam em `~/homologacao-contas.txt` no Cloud Shell.
 
+Peças fictícias com foto (60): `node ferramentas/produtos-homologacao.mjs`. Não troca senhas; com `--seco` só mostra o que faria.
+
 ### 3. Conferir
 
 - Abra https://vitrine-homologacao.web.app/adm, /painel e uma loja de teste (`/loja-gratuita`, `/loja-assinante`, `/loja-vencida`).
