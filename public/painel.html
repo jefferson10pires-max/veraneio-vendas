@@ -455,9 +455,10 @@ function navHTML(){
     <div class="nd">${MENU.map(m=>m.k?`<button type="button" data-tab="${m.k}" aria-current="${ui.tab===m.k}">${m.i}<span>${m.l}</span>${lk(m.k)}</button>`
       :`<div class="ng"><span class="ngh">${m.i}<span>${m.g}</span></span>${m.itens.map(([k,l])=>`<button type="button" class="ns" data-tab="${k}" aria-current="${ui.tab===k||(k==="pedidos"&&ui.tab==="pedido")}"><span>${l}</span>${lk(k)}${dot(cnt[k])}</button>`).join("")}</div>`).join("")}</div>`}
 function menuMais(){
-  abrirFolha("Menu",`<div class="mais" id="mais">${MENU.filter(m=>m.g).map(m=>`<div class="mg"><span class="mgh">${m.i}${m.g}</span>${m.itens.map(([k,l])=>`<button type="button" data-tab="${k}">${l}${VENC()&&!ABAS_VENC.includes(k)&&k!=="registrar"?` <span class="lk" aria-label="bloqueada">${I.lock}</span>`:""}${k==="avaliacoes"&&(AVAL||[]).length?` <span class="mbdg num">${AVAL.length}</span>`:""}</button>`).join("")}</div>`).join("")}
+  const w=abrirFolha("Menu",`<div class="mais" id="mais">${MENU.filter(m=>m.g).map(m=>`<div class="mg"><span class="mgh">${m.i}${m.g}</span>${m.itens.map(([k,l])=>`<button type="button" data-tab="${k}">${l}${VENC()&&!ABAS_VENC.includes(k)&&k!=="registrar"?` <span class="lk" aria-label="bloqueada">${I.lock}</span>`:""}${k==="avaliacoes"&&(AVAL||[]).length?` <span class="mbdg num">${AVAL.length}</span>`:""}</button>`).join("")}</div>`).join("")}
     <div class="mg"><button type="button" id="mSair">Sair</button></div></div>`);
-  $("mais").onclick=e=>{const b=e.target.closest("[data-tab]");if(b){fecharFolha();ir(b.dataset.tab)}};
+  /* procura dentro da janela, nunca na página de trás */
+  w.querySelector("#mais").onclick=e=>{const b=e.target.closest("[data-tab]");if(b){fecharFolha();ir(b.dataset.tab)}};
   $("mSair").onclick=()=>{fecharFolha();A.signOut(auth)};
 }
 /* cada troca de aba invalida as anteriores: uma aba lenta que termina de carregar depois não sobrescreve a atual */
@@ -1301,8 +1302,8 @@ function pecas(){
     <div class="sws">${usaPE()?`<label class="pe"><input type="checkbox" role="switch" data-pe="${esc(p.id)}" ${pe.has(p.id)&&!(usaSite()&&oc.has(p.id))?"checked":""} ${usaSite()&&oc.has(p.id)?"disabled":""} aria-label="Pronta entrega: ${esc(nm)}">Pronta entrega</label>`:""}
       ${usaEn()?`<label class="pe site"><input type="checkbox" role="switch" data-en="${esc(p.id)}" ${en.has(p.id)&&!oc.has(p.id)?"checked":""} aria-label="Encomenda: ${esc(nm)}">Encomenda</label>`:""}
       ${so?"":`<label class="pe site"><input type="checkbox" role="switch" data-site="${esc(p.id)}" ${o?"":"checked"} aria-label="No site: ${esc(nm)}">No site</label>`}</div></div>`}).join("")
-    :`<p class="hint">${vazio}</p>`)+(lista.length>l.length?`<button class="btn btn-ghost btn-sm" type="button" id="mais" style="margin-top:10px">Mostrar mais (${lista.length-l.length})</button>`:"");
-  const m=$("mais");if(m)m.onclick=()=>{ui.plim+=60;pecas()};
+    :`<p class="hint">${vazio}</p>`)+(lista.length>l.length?`<button class="btn btn-ghost btn-sm" type="button" id="plMais" style="margin-top:10px">Mostrar mais (${lista.length-l.length})</button>`:"");
+  const m=$("plMais");if(m)m.onclick=()=>{ui.plim+=60;pecas()};
   encherMiniaturas($("plist"));
 }
 
@@ -1687,8 +1688,8 @@ function linhas(){
     <div class="ins"><label class="mgw"><input class="mg num" type="number" inputmode="numeric" min="0" max="500" step="5" data-id="${esc(p.id)}" value="${o??""}" aria-label="Margem ${esc(nomeLoja(p))}">%</label>
       <label class="mgw">R$<input class="mg fx num" type="text" inputmode="decimal" autocomplete="off" data-fx="${esc(p.id)}" value="${reaisTxt((PR.fixo||{})[p.id])}" placeholder="preço" aria-label="Preço exato ${esc(nomeLoja(p))}"></label></div>
     <div class="vals"><span>Atacado <b class="num">${brl(p.preco)}</b></span><span>Loja <b class="num" data-pv="${esc(p.id)}"></b></span><span class="profit">Lucro <b class="num" data-lv="${esc(p.id)}"></b></span><span class="warn" data-wv="${esc(p.id)}" hidden></span></div></div>`}).join("")
-    :`<p class="hint">Nenhuma peça encontrada.</p>`)+(todos.length>l.length?`<button class="btn btn-ghost btn-sm" type="button" id="mais" style="margin-top:10px">Mostrar mais (${todos.length-l.length})</button>`:"");
-  const m=$("mais");if(m)m.onclick=()=>{ui.lim+=60;linhas()};
+    :`<p class="hint">Nenhuma peça encontrada.</p>`)+(todos.length>l.length?`<button class="btn btn-ghost btn-sm" type="button" id="prMais" style="margin-top:10px">Mostrar mais (${todos.length-l.length})</button>`:"");
+  const m=$("prMais");if(m)m.onclick=()=>{ui.lim+=60;linhas()};
   atualizar();
 }
 /* só recalcula as linhas que estão na tela (antes percorria as ~800 peças a cada movimento da margem) */

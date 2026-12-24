@@ -2792,3 +2792,37 @@ test("PUB-1 o botão mostra Publicando…, depois Publicado ✓ e some; nova mud
   await expect(b).toBeVisible(); await b.click();
   await expect(b).toHaveText("Publicado ✓", { timeout: 10000 }); await expect(page.locator("#pubbar")).toBeHidden({ timeout: 4000 });
 });
+
+/* ---------- menu "Mais" no celular ---------- */
+test.describe("MM menu Mais no celular com loja cheia", () => {
+  const FUNCOES: [string, string][] = [["Pedidos", "pedidos"], ["Carrinhos abandonados", "carrinhos"], ["Minhas peças", "pecas"], ["Preços", "precos"], ["Descontos", "descontos"], ["Avaliações", "avaliacoes"], ["Aparência", "aparencia"], ["Dados da loja", "conta"], ["Calculadora", "calc"]];
+  const menu = (page: Page) => page.locator("#nav .nm [data-tab=mais]");
+  for (const de of ["pecas", "precos", "descontos", "inicio", "pedidos"]) test(`MM-1 todas as funções abrem saindo de "${de}"`, async ({ page }) => {
+    test.setTimeout(60000);
+    const erros = await preparar(page, { seed: seed(200) }); await entrar(page); await expect(menu(page)).toBeVisible();
+    const ir = async (k: string) => { if (await page.locator(`#nav .nm [data-tab=${k}]`).count()) await page.locator(`#nav .nm [data-tab=${k}]`).tap(); else { await menu(page).tap(); await page.locator(`#folha [data-tab=${k}]`).tap(); } await expect(page.locator("#folha")).toHaveCount(0); if (k === "pecas" || k === "precos") await expect(page.getByRole("button", { name: /^Mostrar mais/ })).toBeAttached(); };
+    for (const [nome, k] of FUNCOES) {
+      await ir(de); if (de === "pecas") await page.evaluate(() => scrollTo(0, 2500));
+      await menu(page).tap(); await page.locator("#folha").getByRole("button", { name: nome }).tap({ timeout: 3000 });
+      await expect(page.locator("#folha"), nome).toHaveCount(0, { timeout: 3000 });
+      await expect(page.locator(`#nav .nd [data-tab=${k}]`), nome).toHaveAttribute("aria-current", "true");
+    }
+    await ir(de); await menu(page).tap(); await page.locator("#folha").getByRole("button", { name: "Registrar venda" }).tap(); await expect(page.locator("#flT")).toContainText(/venda/i);
+    expect(erros).toEqual([]);
+  });
+  test("MM-2 'Mostrar mais' continua funcionando depois de abrir e fechar o menu", async ({ page }) => {
+    await preparar(page, { seed: seed(200) }); await entrar(page); await expect(menu(page)).toBeVisible(); await aba(page, "Peças").click();
+    const n = await page.locator("#plist .pr").count(); await menu(page).tap(); await page.locator("#flX").tap();
+    await page.getByRole("button", { name: /^Mostrar mais/ }).tap(); expect(await page.locator("#plist .pr").count()).toBeGreaterThan(n);
+  });
+  test("MM-3 nenhuma janela repete o nome interno de algo da página", async ({ page }) => {
+    await preparar(page, { seed: seed(200, { "lojas/u1/proprios/rA": { nome: "Anel Meu", cat: "Anéis", preco: 50 } }) }); await entrar(page); await expect(menu(page)).toBeVisible();
+    const rep = () => page.evaluate(() => { const v: any = {}; document.querySelectorAll("[id]").forEach((e) => { v[e.id] = (v[e.id] || 0) + 1; }); return Object.keys(v).filter((k) => v[k] > 1); });
+    for (const k of ["inicio", "pedidos", "pecas", "analises", "carrinhos", "precos", "descontos", "avaliacoes", "aparencia", "conta", "calc"]) {
+      await page.evaluate((k) => (document.querySelector(`#nav .nd [data-tab=${k}]`) as HTMLElement).click(), k); await page.waitForTimeout(250);
+      for (const abre of ["mais", "registrar"]) { await page.evaluate((a) => (document.querySelector(`#nav [data-tab=${a}]`) as HTMLElement).click(), abre); await expect(page.locator("#folha")).toHaveCount(1); expect(await rep(), `${k} + ${abre}`).toEqual([]); await page.locator("#flX").click(); }
+    }
+    await page.evaluate(() => (document.querySelector("#nav .nd [data-tab=pecas]") as HTMLElement).click());
+    for (const n of [/^Editar Anel Meu$/, /^Editar peça: Peça 1$/, /^Gerar arte: Peça 1$/, /^Link da peça: Peça 1$/, /Nova peça/]) { await page.getByRole("button", { name: n }).first().click(); await expect(page.locator("#folha")).toHaveCount(1); expect(await rep(), String(n)).toEqual([]); await page.locator("#flX").click(); }
+  });
+});
