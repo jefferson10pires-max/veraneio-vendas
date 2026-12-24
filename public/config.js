@@ -29,6 +29,13 @@
   window.VERANEIO_REGIAO = "southamerica-east1";
   // Faixa fixa para nunca confundir o ambiente de teste com a produção
   if (amb === "homologacao") {
+    // "T" laranja na aba do navegador, só no ambiente de teste
+    if (document.head) {
+      var ic = document.createElement("link");
+      ic.rel = "icon"; ic.type = "image/png"; ic.sizes = "64x64";
+      ic.href = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAYFBMVEW0Uwn+/f2vSQAAAADivaLZqYS1UwjAbS+0UgevUge9aCl/fwC/PwCqVQC2VAjBWQr/AAD/fwB/AACvTwfXonu5YBvAcDLRlWjmxayrPwDNjFrftpfgt5j37eUAAAAAAAA/8QoGAAAAIHRSTlP+//8A///K/1As/wIEA5H/AQICQP////////////8AAPkJKUgAAAEUSURBVHhe7ZfdEoIgEIVPbCGioqb91/u/ZoM0aTUgujNd8V14oZ4DHmTYBVmKhvbKSEQijdpTUwxS2EtFpKLVDqkGmTMoKZd15OBvaplT6QxK6paqHZ11ALWUr9MDObWEYr3eOhRom4XxTZFNC1KL85skqQgVYwKArKDWJuhQMDwDA9YX4FsuYqYTeEmcHpt5+oDDvNqivQ6HOIPMP4Vk8LcQ/cso+phluId+RZ3pzHHUt9HtrI+v21r7x7eIN7jsRoOtmD6JRHwaLCcZIGWQMnAbM22mlEH6D372wjmqfPtCXMejLVSY+QtNcdq+6P3nmgyVupOT1ovhF9vscp/dcLBbHnbTxW77+I0nv/XlN9+s9v8Jg68NIe3ycFkAAAAASUVORK5CYII=";
+      document.head.appendChild(ic);
+    }
     var faixa = function () {
       if (document.getElementById("faixa-homolog")) return;
       var d = document.createElement("div");
